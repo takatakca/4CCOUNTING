@@ -43,7 +43,7 @@ A production-oriented, merchant-scoped settlement statement import:
 - Premium-tier server-side authorization and an audit-marked read endpoint.
 - No writes to Clover, no simulated settlement records, no test merchant, no external email and no automatic payout execution.
 
-This import does not pretend that Clover's public Platform API exposes a merchant payout endpoint. It reconciles a statement supplied in the documented normalized format against exact Clover payment IDs. A real statement export still needs to be mapped to this template by the merchant/accountant before import.
+This implementation does not assume a Clover payout endpoint. It reconciles a statement supplied in the documented normalized format against exact Clover payment IDs. Gross and refunds are independently checked against Clover; fees and adjustments are accepted from the statement and checked arithmetically, while the bank deposit itself remains a separate reconciliation. A real statement export still needs to be mapped to this template by the merchant/accountant before import.
 
 ## Competitive additions to prioritize next
 
