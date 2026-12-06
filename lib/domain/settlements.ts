@@ -114,7 +114,8 @@ export async function importSettlements(merchantId: string, csv: string): Promis
   let unchanged = 0;
 
   for (const row of rows) {
-    const existing = await store.get<SettlementRecord>(COLLECTION, row.settlementId);
+    const settlementKey = `${merchantId}:${row.settlementId}`;
+    const existing = await store.get<SettlementRecord>(COLLECTION, settlementKey);
     if (existing) {
       if (existing.merchantId !== merchantId || existing.data.rowSha256 !== row.rowSha256) {
         throw new Error(`Settlement ${row.settlementId} already exists with different source data; it was not overwritten.`);
@@ -126,7 +127,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
     let actualGross = 0;
     let actualRefunds = 0;
     for (const paymentId of row.paymentIds) {
-      const allocation = await store.get<{ settlementId: string }>(ALLOCATIONS, paymentId);
+      const allocation = await store.get<{ settlementId: string }>(ALLOCATIONS, `${merchantId}:${paymentId}`);
       if (allocation && allocation.merchantId === merchantId && allocation.data.settlementId !== row.settlementId) {
         throw new Error(`Clover payment ${paymentId} is already allocated to settlement ${allocation.data.settlementId}.`);
       }
@@ -137,12 +138,14 @@ export async function importSettlements(merchantId: string, csv: string): Promis
         throw new Error(`Clover payment ${paymentId} is not a verified successful payment with an integer-cent amount.`);
       }
       actualGross += Number(payment.amount);
+      if (!Number.isSafeInteger(actualGross)) throw new Error(`Clover gross total for settlement ${row.settlementId} exceeds the safe integer range.`);
       const refunds = payment.refunds?.elements ?? payment.refunds ?? [];
       if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
       for (const refund of refunds) {
         const amount = Number(refund.amount);
         if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
         actualRefunds += amount;
+        if (!Number.isSafeInteger(actualRefunds)) throw new Error(`Clover refund total for settlement ${row.settlementId} exceeds the safe integer range.`);
       }
     }
     if (actualGross !== row.grossCents) throw new Error(`Settlement ${row.settlementId}: statement gross does not match its Clover payments (statement ${row.grossCents}; Clover ${actualGross}).`);
@@ -152,9 +155,9 @@ export async function importSettlements(merchantId: string, csv: string): Promis
 
   // Persist only after every row and every referenced Clover payment has passed validation.
   for (const settlement of prepared) {
-    await store.put(COLLECTION, settlement.settlementId, merchantId, settlement, `${settlement.settledAt}T12:00:00.000Z`);
+    await store.put(COLLECTION, `${merchantId}:${settlement.settlementId}`, merchantId, settlement, `${settlement.settledAt}T12:00:00.000Z`);
     for (const paymentId of settlement.paymentIds) {
-      await store.put(ALLOCATIONS, paymentId, merchantId, { settlementId: settlement.settlementId, paymentId }, `${settlement.settledAt}T12:00:00.000Z`);
+      await store.put(ALLOCATIONS, `${merchantId}:${paymentId}`, merchantId, { settlementId: settlement.settlementId, paymentId }, `${settlement.settledAt}T12:00:00.000Z`);
     }
   }
   return { imported: prepared.length, unchanged, settlements: prepared };
