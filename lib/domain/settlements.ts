@@ -22,7 +22,7 @@ export interface SettlementInput {
 export interface SettlementRecord extends Omit<SettlementInput, 'rowSha256'> {
   rowSha256: string;
   sourceSha256: string;
-  status: 'matched';
+  status: 'payments_matched';
   verifiedAt: string;
 }
 
@@ -128,7 +128,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
     let actualRefunds = 0;
     for (const paymentId of row.paymentIds) {
       const allocation = await store.get<{ settlementId: string }>(ALLOCATIONS, `${merchantId}:${paymentId}`);
-      if (allocation && allocation.merchantId === merchantId && allocation.data.settlementId !== row.settlementId) {
+      if (allocation && (allocation.merchantId !== merchantId || allocation.data.settlementId !== row.settlementId)) {
         throw new Error(`Clover payment ${paymentId} is already allocated to settlement ${allocation.data.settlementId}.`);
       }
       const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
@@ -150,7 +150,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
     }
     if (actualGross !== row.grossCents) throw new Error(`Settlement ${row.settlementId}: statement gross does not match its Clover payments (statement ${row.grossCents}; Clover ${actualGross}).`);
     if (actualRefunds !== row.refundsCents) throw new Error(`Settlement ${row.settlementId}: statement refunds do not match its Clover payment refunds (statement ${row.refundsCents}; Clover ${actualRefunds}).`);
-    prepared.push({ ...row, sourceSha256, status: 'matched', verifiedAt: new Date().toISOString() });
+    prepared.push({ ...row, sourceSha256, status: 'payments_matched', verifiedAt: new Date().toISOString() });
   }
 
   // Persist only after every row and every referenced Clover payment has passed validation.
