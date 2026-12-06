@@ -16,7 +16,7 @@ export const sections: AppSection[] = [
   { slug: 'days', parent: 'books', fr: 'Journal des ventes', en: 'Sales journal', icon: 'list', view: 'books.view', hintFr: 'Une ligne par jour, pour la période de votre choix.', hintEn: 'One line per day, for the period you choose.' },
   { slug: 'taxes', parent: 'books', fr: 'TPS et TVQ', en: 'GST and QST', icon: 'tax', view: 'books.view', hintFr: 'Taxes perçues par mois, prêtes pour vos remises.', hintEn: 'Taxes collected per month, ready for your remittances.' },
   { slug: 'platforms', parent: 'books', fr: 'Plateformes', en: 'Platforms', icon: 'truck', view: 'books.view', hintFr: 'Uber Eats, DoorDash, Skip… reçus de Food Hub, à part de Clover.', hintEn: 'Uber Eats, DoorDash, Skip… from Food Hub, apart from Clover.' },
-  { slug: 'settlements', parent: 'books', fr: 'Rapprochement des versements', en: 'Settlement reconciliation', icon: 'scale', tier: 'premium', view: 'reconciliation.view', hintFr: 'Importez les relevés et rapprochez chaque versement aux paiements Clover.', hintEn: 'Import settlement statements and match each payout to Clover payments.' },
+  { slug: 'settlements', parent: 'books', fr: 'Rapprochement des versements', en: 'Settlement reconciliation', icon: 'bank', tier: 'premium', view: 'reconciliation.view', hintFr: 'Importez les relevés et rapprochez chaque versement aux paiements Clover.', hintEn: 'Import settlement statements and match each payout to Clover payments.' },
   { slug: 'export', parent: 'books', fr: 'Exports', en: 'Exports', icon: 'download', view: 'books.export', hintFr: 'Fichier CSV pour votre comptable.', hintEn: 'CSV file for your accountant.' },
 ];
 
