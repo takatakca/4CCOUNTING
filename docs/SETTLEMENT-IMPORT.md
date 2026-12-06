@@ -13,7 +13,7 @@ Rules:
 - Each payment is fetched from the authenticated merchant-scoped Clover API and must be successful.
 - Statement gross and refunds must equal the corresponding Clover payment totals.
 - Source and row SHA-256 hashes are retained; conflicting re-imports are refused.
-- The import only reads Clover and writes the merchant's PostgreSQL-backed app records.
+- The import only reads Clover and writes the merchant's PostgreSQL-backed app records. A successful result means payment gross and refunds match the listed Clover payment IDs. Fees and adjustments are accepted from the statement and checked only arithmetically; the bank deposit itself is not independently confirmed by this import.
 
 Download a blank template at `/api/reconciliation/template`. Upload the filled CSV to `/api/reconciliation/settlements` from the authenticated Premium dashboard.
 
