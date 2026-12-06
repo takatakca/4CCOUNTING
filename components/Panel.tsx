@@ -182,11 +182,11 @@ async function Settlements({ ctx }: { ctx: PageCtx }) {
         {rows.length === 0 ? <Empty icon="scale">{pick(lang, 'Aucun relevé importé.', 'No statements imported.')}</Empty> : (
           <div className="table-wrap"><table>
             <thead><tr><th>{pick(lang, 'Versement', 'Settlement')}</th><th>{pick(lang, 'Date', 'Date')}</th><th className="right">{pick(lang, 'Brut', 'Gross')}</th><th className="right">{pick(lang, 'Frais', 'Fees')}</th><th className="right">{pick(lang, 'Remb.', 'Refunds')}</th><th className="right">Net</th><th>{pick(lang, 'État', 'Status')}</th></tr></thead>
-            <tbody>{rows.map((r: SettlementRecord) => <tr key={r.settlementId}><td>{r.settlementId}</td><td>{r.settledAt}</td><td className="right">{money(r.grossCents, lang)}</td><td className="right">{money(r.feesCents, lang)}</td><td className="right">{money(r.refundsCents, lang)}</td><td className="right">{money(r.netCents, lang)}</td><td>{pick(lang, 'Rapproché', 'Matched')}</td></tr>)}</tbody>
+            <tbody>{rows.map((r: SettlementRecord) => <tr key={r.settlementId}><td>{r.settlementId}</td><td>{r.settledAt}</td><td className="right">{money(r.grossCents, lang)}</td><td className="right">{money(r.feesCents, lang)}</td><td className="right">{money(r.refundsCents, lang)}</td><td className="right">{money(r.netCents, lang)}</td><td>{pick(lang, 'Paiements rapprochés', 'Payments matched')}</td></tr>)}</tbody>
           </table></div>
         )}
       </Card>
-      <p className="muted small">{pick(lang, 'Le modèle exige les identifiants de paiements Clover. Ce module n’exécute aucun paiement et n’écrit rien chez Clover.', 'The template requires Clover payment IDs. This module does not execute payments or write to Clover.')}</p>
+      <p className="muted small">{pick(lang, 'Le modèle exige les identifiants de paiements Clover. Les frais et ajustements proviennent du relevé; le dépôt bancaire doit être rapproché séparément. Ce module n’exécute aucun paiement et n’écrit rien chez Clover.', 'The template requires Clover payment IDs. Fees and adjustments are taken from the statement; the bank deposit must be reconciled separately. This module does not execute payments or write to Clover.')}</p>
     </>
   );
 }
