@@ -3,6 +3,7 @@ import { money, pick } from '@/lib/core/i18n';
 import type { PageCtx } from '@/lib/core/page';
 import { isDate, localDate } from '@/lib/core/time';
 import { platformTotals, rangeBooks, type DayBook } from '@/lib/domain/books';
+import { recentSettlements, type SettlementRecord } from '@/lib/domain/settlements';
 import { Icon } from './icons';
 import { Banner, Bars, Card, Empty, Stat } from './ui';
 
@@ -31,6 +32,7 @@ export async function Panel({ ctx, section, query }: { ctx: PageCtx; section: st
     case 'taxes': return <Taxes ctx={ctx} query={query} />;
     case 'platforms': return <Platforms ctx={ctx} query={query} />;
     case 'export': return <Export ctx={ctx} query={query} />;
+    case 'settlements': return <Settlements ctx={ctx} />;
     default: return null;
   }
 }
@@ -157,5 +159,34 @@ function Export({ ctx, query }: { ctx: PageCtx; query?: Record<string, string> }
       <p className="muted small">{tierAtLeast(ctx.tier, 'vip') ? pick(lang, 'Jusqu’à 400 jours par export (VIP).', 'Up to 400 days per export (VIP).') : pick(lang, 'Jusqu’à 31 jours par export (400 jours : VIP).', 'Up to 31 days per export (400 days: VIP).')}</p>
       <p className="muted small">{pick(lang, 'Les reçus Revenu Québec (MEV) sont produits par TAKATAK MEV, pas par cette app.', 'Revenu Québec receipts (MEV) are produced by TAKATAK MEV, not by this app.')}</p>
     </Card>
+  );
+}
+
+
+async function Settlements({ ctx }: { ctx: PageCtx }) {
+  const { lang, merchantId } = ctx;
+  const rows = await recentSettlements(merchantId!);
+  return (
+    <>
+      <Card title={pick(lang, 'Importer un relevé de versements', 'Import a settlement statement')} icon="scale"
+        sub={pick(lang, 'Chaque paiement Clover doit être identifié et vérifié. Aucun montant manquant n’est remplacé par zéro.', 'Every Clover payment must be identified and verified. Missing amounts are never replaced with zero.')}
+        right={<a className="btn ghost" href="/api/reconciliation/template">{pick(lang, 'Télécharger le modèle CSV', 'Download CSV template')}</a>}>
+        {ctx.can('reconciliation.import') ? (
+          <form action="/api/reconciliation/settlements" method="post" encType="multipart/form-data" className="row">
+            <div className="field"><label htmlFor="settlement-file">{pick(lang, 'Fichier CSV normalisé', 'Normalized CSV file')}</label><input id="settlement-file" name="file" type="file" accept=".csv,text/csv" required /></div>
+            <button type="submit">{pick(lang, 'Importer et rapprocher', 'Import and reconcile')}</button>
+          </form>
+        ) : <Banner tone="warn">{pick(lang, 'Votre rôle ne permet pas l’import de relevés.', 'Your role cannot import statements.')}</Banner>}
+      </Card>
+      <Card title={pick(lang, 'Versements rapprochés', 'Reconciled settlements')} icon="list" sub={pick(lang, 'Les 100 derniers relevés vérifiés pour ce marchand.', 'The latest 100 verified statements for this merchant.')}>
+        {rows.length === 0 ? <Empty icon="scale">{pick(lang, 'Aucun relevé importé.', 'No statements imported.')}</Empty> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>{pick(lang, 'Versement', 'Settlement')}</th><th>{pick(lang, 'Date', 'Date')}</th><th className="right">{pick(lang, 'Brut', 'Gross')}</th><th className="right">{pick(lang, 'Frais', 'Fees')}</th><th className="right">{pick(lang, 'Remb.', 'Refunds')}</th><th className="right">Net</th><th>{pick(lang, 'État', 'Status')}</th></tr></thead>
+            <tbody>{rows.map((r: SettlementRecord) => <tr key={r.settlementId}><td>{r.settlementId}</td><td>{r.settledAt}</td><td className="right">{money(r.grossCents, lang)}</td><td className="right">{money(r.feesCents, lang)}</td><td className="right">{money(r.refundsCents, lang)}</td><td className="right">{money(r.netCents, lang)}</td><td>{pick(lang, 'Paiements rapprochés', 'Payments matched')}</td></tr>)}</tbody>
+          </table></div>
+        )}
+      </Card>
+      <p className="muted small">{pick(lang, 'Le modèle exige les identifiants de paiements Clover. Les frais et ajustements proviennent du relevé; le dépôt bancaire doit être rapproché séparément. Ce module n’exécute aucun paiement et n’écrit rien chez Clover.', 'The template requires Clover payment IDs. Fees and adjustments are taken from the statement; the bank deposit must be reconciled separately. This module does not execute payments or write to Clover.')}</p>
+    </>
   );
 }
