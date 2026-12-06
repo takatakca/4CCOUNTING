@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   try {
     const csv = await uploaded.text();
     const result = await importSettlements(ctx.merchantId, csv);
-    return ok(result);
+    return Response.redirect(new URL(`/app/settlements?imported=${result.imported}&unchanged=${result.unchanged}`, req.url), 303);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Settlement import failed.';
     return fail(message, 422);
