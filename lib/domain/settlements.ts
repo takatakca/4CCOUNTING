@@ -19,11 +19,58 @@ export interface SettlementInput {
   rowSha256: string;
 }
 
+/**
+ * Which Clover figure the statement matched. Processors deposit card sales WITH tips (and debit cash-back), while the
+ * Clover payment `amount` excludes the tip: `settled` = amount + tip + cash-back, `sales` = amount only.
+ */
+export type MatchBasis = 'settled' | 'sales';
+
 export interface SettlementRecord extends Omit<SettlementInput, 'rowSha256'> {
   rowSha256: string;
   sourceSha256: string;
   status: 'payments_matched';
   verifiedAt: string;
+  /** Absent on records imported before 2026-12-07 (they matched on `sales`). */
+  grossBasis?: MatchBasis;
+  refundsBasis?: MatchBasis;
+}
+
+/** Clover lookups run a few at a time: fast for a daily batch of hundreds of payments, gentle on Clover's rate limit. */
+const LOOKUPS_AT_ONCE = 4;
+async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
+  return out;
+}
+
+const cents = (v: unknown): number => (v === undefined || v === null || v === '' ? 0 : Number(v));
+
+/** One Clover payment, read-only, with its refunds: the figures a settlement statement can be checked against. */
+async function verifiedPayment(merchantId: string, paymentId: string): Promise<{ sales: number; settled: number; refundSales: number; refundSettled: number }> {
+  const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
+  if (!response.ok || !response.json) throw new Error(`Clover payment ${paymentId} could not be verified: ${response.error ?? 'empty response'}`);
+  const payment = response.json;
+  if (String(payment.id ?? '') !== paymentId || payment.result !== 'SUCCESS' || !Number.isSafeInteger(Number(payment.amount))) {
+    throw new Error(`Clover payment ${paymentId} is not a verified successful payment with an integer-cent amount.`);
+  }
+  const tip = cents(payment.tipAmount); const cashback = cents(payment.cashbackAmount);
+  if (!Number.isSafeInteger(tip) || tip < 0 || !Number.isSafeInteger(cashback) || cashback < 0) throw new Error(`Clover payment ${paymentId} has an unreadable tip or cash-back amount.`);
+  const refunds = payment.refunds?.elements ?? payment.refunds ?? [];
+  if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
+  let refundSales = 0; let refundSettled = 0;
+  for (const refund of refunds) {
+    const amount = Number(refund.amount); const refundTip = cents(refund.tipAmount);
+    if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(refundTip) || refundTip < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
+    refundSales += amount; refundSettled += amount + refundTip;
+  }
+  const sales = Number(payment.amount);
+  return { sales, settled: sales + tip + cashback, refundSales, refundSettled };
+}
+
+function basisOf(statement: number, settled: number, sales: number): MatchBasis | null {
+  if (statement === settled) return 'settled';
+  if (statement === sales) return 'sales';
+  return null;
 }
 
 function sha(value: string): string {
@@ -124,33 +171,20 @@ export async function importSettlements(merchantId: string, csv: string): Promis
       continue;
     }
 
-    let actualGross = 0;
-    let actualRefunds = 0;
     for (const paymentId of row.paymentIds) {
       const allocation = await store.get<{ settlementId: string }>(ALLOCATIONS, `${merchantId}:${paymentId}`);
       if (allocation && (allocation.merchantId !== merchantId || allocation.data.settlementId !== row.settlementId)) {
         throw new Error(`Clover payment ${paymentId} is already allocated to settlement ${allocation.data.settlementId}.`);
       }
-      const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
-      if (!response.ok || !response.json) throw new Error(`Clover payment ${paymentId} could not be verified: ${response.error ?? 'empty response'}`);
-      const payment = response.json;
-      if (String(payment.id ?? '') !== paymentId || payment.result !== 'SUCCESS' || !Number.isSafeInteger(Number(payment.amount))) {
-        throw new Error(`Clover payment ${paymentId} is not a verified successful payment with an integer-cent amount.`);
-      }
-      actualGross += Number(payment.amount);
-      if (!Number.isSafeInteger(actualGross)) throw new Error(`Clover gross total for settlement ${row.settlementId} exceeds the safe integer range.`);
-      const refunds = payment.refunds?.elements ?? payment.refunds ?? [];
-      if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
-      for (const refund of refunds) {
-        const amount = Number(refund.amount);
-        if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
-        actualRefunds += amount;
-        if (!Number.isSafeInteger(actualRefunds)) throw new Error(`Clover refund total for settlement ${row.settlementId} exceeds the safe integer range.`);
-      }
     }
-    if (actualGross !== row.grossCents) throw new Error(`Settlement ${row.settlementId}: statement gross does not match its Clover payments (statement ${row.grossCents}; Clover ${actualGross}).`);
-    if (actualRefunds !== row.refundsCents) throw new Error(`Settlement ${row.settlementId}: statement refunds do not match its Clover payment refunds (statement ${row.refundsCents}; Clover ${actualRefunds}).`);
-    prepared.push({ ...row, sourceSha256, status: 'payments_matched', verifiedAt: new Date().toISOString() });
+    const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId));
+    const total = found.reduce((t, p) => ({ sales: t.sales + p.sales, settled: t.settled + p.settled, refundSales: t.refundSales + p.refundSales, refundSettled: t.refundSettled + p.refundSettled }), { sales: 0, settled: 0, refundSales: 0, refundSettled: 0 });
+    if (!Object.values(total).every(Number.isSafeInteger)) throw new Error(`Clover totals for settlement ${row.settlementId} exceed the safe integer range.`);
+    const grossBasis = basisOf(row.grossCents, total.settled, total.sales);
+    if (!grossBasis) throw new Error(`Settlement ${row.settlementId}: statement gross does not match its Clover payments (statement ${row.grossCents}; Clover ${total.settled} with tips, ${total.sales} without).`);
+    const refundsBasis = basisOf(row.refundsCents, total.refundSettled, total.refundSales);
+    if (!refundsBasis) throw new Error(`Settlement ${row.settlementId}: statement refunds do not match its Clover payment refunds (statement ${row.refundsCents}; Clover ${total.refundSettled} with tips, ${total.refundSales} without).`);
+    prepared.push({ ...row, sourceSha256, status: 'payments_matched', verifiedAt: new Date().toISOString(), grossBasis, refundsBasis });
   }
 
   // Persist only after every row and every referenced Clover payment has passed validation.

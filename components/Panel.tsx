@@ -32,7 +32,7 @@ export async function Panel({ ctx, section, query }: { ctx: PageCtx; section: st
     case 'taxes': return <Taxes ctx={ctx} query={query} />;
     case 'platforms': return <Platforms ctx={ctx} query={query} />;
     case 'export': return <Export ctx={ctx} query={query} />;
-    case 'settlements': return <Settlements ctx={ctx} />;
+    case 'settlements': return <Settlements ctx={ctx} query={query} />;
     default: return null;
   }
 }
@@ -163,12 +163,16 @@ function Export({ ctx, query }: { ctx: PageCtx; query?: Record<string, string> }
 }
 
 
-async function Settlements({ ctx }: { ctx: PageCtx }) {
+async function Settlements({ ctx, query }: { ctx: PageCtx; query?: Record<string, string> }) {
   const { lang, merchantId } = ctx;
   const rows = await recentSettlements(merchantId!);
+  const imported = Number(query?.imported); const unchanged = Number(query?.unchanged);
+  const basis = (b: SettlementRecord['grossBasis']) => (b === 'settled' ? pick(lang, 'avec pourboires', 'with tips') : pick(lang, 'sans pourboires', 'without tips'));
   return (
     <>
-      <Card title={pick(lang, 'Importer un relevé de versements', 'Import a settlement statement')} icon="scale"
+      {query?.error && <Banner tone="stop">{pick(lang, 'Import refusé — rien n’a été enregistré : ', 'Import refused — nothing was saved: ')}{String(query.error).slice(0, 300)}</Banner>}
+      {Number.isFinite(imported) && query?.imported !== undefined && <Banner>{pick(lang, `${imported} versement(s) rapproché(s), ${Number.isFinite(unchanged) ? unchanged : 0} déjà présent(s) et inchangé(s).`, `${imported} settlement(s) reconciled, ${Number.isFinite(unchanged) ? unchanged : 0} already present and unchanged.`)}</Banner>}
+      <Card title={pick(lang, 'Importer un relevé de versements', 'Import a settlement statement')} icon="bank"
         sub={pick(lang, 'Chaque paiement Clover doit être identifié et vérifié. Aucun montant manquant n’est remplacé par zéro.', 'Every Clover payment must be identified and verified. Missing amounts are never replaced with zero.')}
         right={<a className="btn ghost" href="/api/reconciliation/template">{pick(lang, 'Télécharger le modèle CSV', 'Download CSV template')}</a>}>
         {ctx.can('reconciliation.import') ? (
@@ -179,10 +183,10 @@ async function Settlements({ ctx }: { ctx: PageCtx }) {
         ) : <Banner tone="warn">{pick(lang, 'Votre rôle ne permet pas l’import de relevés.', 'Your role cannot import statements.')}</Banner>}
       </Card>
       <Card title={pick(lang, 'Versements rapprochés', 'Reconciled settlements')} icon="list" sub={pick(lang, 'Les 100 derniers relevés vérifiés pour ce marchand.', 'The latest 100 verified statements for this merchant.')}>
-        {rows.length === 0 ? <Empty icon="scale">{pick(lang, 'Aucun relevé importé.', 'No statements imported.')}</Empty> : (
+        {rows.length === 0 ? <Empty icon="bank">{pick(lang, 'Aucun relevé importé.', 'No statements imported.')}</Empty> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>{pick(lang, 'Versement', 'Settlement')}</th><th>{pick(lang, 'Date', 'Date')}</th><th className="right">{pick(lang, 'Brut', 'Gross')}</th><th className="right">{pick(lang, 'Frais', 'Fees')}</th><th className="right">{pick(lang, 'Remb.', 'Refunds')}</th><th className="right">Net</th><th>{pick(lang, 'État', 'Status')}</th></tr></thead>
-            <tbody>{rows.map((r: SettlementRecord) => <tr key={r.settlementId}><td>{r.settlementId}</td><td>{r.settledAt}</td><td className="right">{money(r.grossCents, lang)}</td><td className="right">{money(r.feesCents, lang)}</td><td className="right">{money(r.refundsCents, lang)}</td><td className="right">{money(r.netCents, lang)}</td><td>{pick(lang, 'Paiements rapprochés', 'Payments matched')}</td></tr>)}</tbody>
+            <thead><tr><th>{pick(lang, 'Versement', 'Settlement')}</th><th>{pick(lang, 'Date', 'Date')}</th><th className="right">{pick(lang, 'Brut', 'Gross')}</th><th className="right">{pick(lang, 'Frais', 'Fees')}</th><th className="right">{pick(lang, 'Remb.', 'Refunds')}</th><th className="right">Net</th><th>{pick(lang, 'Base Clover', 'Clover basis')}</th><th>{pick(lang, 'État', 'Status')}</th></tr></thead>
+            <tbody>{rows.map((r: SettlementRecord) => <tr key={r.settlementId}><td>{r.settlementId}</td><td>{r.settledAt}</td><td className="right">{money(r.grossCents, lang)}</td><td className="right">{money(r.feesCents, lang)}</td><td className="right">{money(r.refundsCents, lang)}</td><td className="right">{money(r.netCents, lang)}</td><td>{basis(r.grossBasis)}</td><td>{pick(lang, 'Paiements rapprochés', 'Payments matched')}</td></tr>)}</tbody>
           </table></div>
         )}
       </Card>
