@@ -22,7 +22,7 @@ const day = [
   { result: 'FAIL', amount: 99999, tender: tender('com.clover.tender.cash') },
 ];
 
-function asPerson(role: 'owner' | 'manager', init: RequestInit & { url: string }): Request {
+function asPerson(role: 'owner' | 'manager' | null, init: RequestInit & { url: string }): Request {
   const token = signSession({ merchantId: MID, employeeId: 'EMPLOYEE0001', role, name: 'Ana Tremblay' })!;
   return new Request(init.url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), cookie: `${sessionCookieName()}=${encodeURIComponent(token)}` } });
 }
@@ -126,7 +126,16 @@ describe('Loi 25 — erasure', () => {
   afterEach(() => vi.unstubAllGlobals());
   const form = (confirm: string) => { const f = new FormData(); f.set('confirm', confirm); return f; };
 
-  it('refuses a manager, refuses a wrong confirmation, then erases everything for the owner', async () => {
+  it('requires a confirmed owner even if the merchant delegates the action', async () => {
+    await getStore().setKv(`m:${MID}:access`, { min: { 'privacy.erase': 'manager' }, unverified: 'owner' });
+    for (const role of [null, 'manager'] as const) {
+      const req = asPerson(role, { url: 'https://app.example.ca/api/privacy/erase', method: 'POST', body: form(MID) });
+      expect((await eraseRoute(req)).status).toBe(403);
+    }
+    expect(await getStore().merchantCounts(MID)).toHaveProperty('_merchants');
+  });
+
+  it('refuses a manager, refuses a wrong confirmation, then records one owner request and preserves financial records pending review', async () => {
     await recordGiftEvent({ id: 'g1', type: 'app.event', createdAt: new Date().toISOString(), source: 'rew4rd', data: { type: 'rew4rd.card_issued', data: { merchantId: MID, amountCents: 100 } } });
     const url = 'https://app.example.ca/api/privacy/erase';
     expect((await eraseRoute(asPerson('manager', { url, method: 'POST', body: form(MID) }))).status).toBe(403);
@@ -135,7 +144,13 @@ describe('Loi 25 — erasure', () => {
     expect(wrong.headers.get('location')).toBe('/app/privacy?error=confirm');
     expect(Object.keys(await getStore().merchantCounts(MID)).length).toBeGreaterThan(0);
     const done = await eraseRoute(asPerson('owner', { url, method: 'POST', body: form(MID), headers: { accept: 'text/html' } }));
-    expect(done.headers.get('location')).toBe('/?erased=1');
-    expect(await getStore().merchantCounts(MID)).toEqual({});
+    expect(done.headers.get('location')).toBe('/app/privacy');
+    const key = `m:${MID}:privacy:erasure-request`;
+    const receipt = await getStore().getKv(key);
+    expect(receipt).toMatchObject({ status: 'pending_review' });
+    const repeat = await eraseRoute(asPerson('owner', { url, method: 'POST', body: form(MID) }));
+    expect(repeat.status).toBe(202);
+    expect(await getStore().getKv(key)).toEqual(receipt);
+    expect(await getStore().merchantCounts(MID)).toHaveProperty('gift_movements', 1);
   });
 });

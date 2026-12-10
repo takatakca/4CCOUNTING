@@ -303,6 +303,7 @@ const COLLECTION_LABEL: Record<string, [string, string]> = {
 async function Privacy({ ctx, query }: { ctx: PageCtx; query?: Record<string, string> }) {
   const { lang, merchantId } = ctx;
   const counts = await getStore().merchantCounts(merchantId!);
+  const request = await getStore().getKv<{ requestedAt: string }>(`m:${merchantId}:privacy:erasure-request`);
   const legal = lang === 'en' ? [['/legal/privacy', 'Privacy policy'], ['/legal/terms', 'Terms of use']] : [['/legal/confidentialite', 'Politique de confidentialité'], ['/legal/conditions', 'Conditions d’utilisation']];
   return (
     <>
@@ -313,19 +314,19 @@ async function Privacy({ ctx, query }: { ctx: PageCtx; query?: Record<string, st
         <p>{legal.map(([href, label], i) => <span key={href}>{i ? ' · ' : ''}<a href={href}>{label}</a></span>)}</p>
       </Card>
       <Card title={pick(lang, 'Ce que 4CCOUNTING garde pour vous', 'What 4CCOUNTING keeps for you')} icon="archive">
-        <p className="muted small">{pick(lang, 'Vos paiements, taxes et remboursements sont lus en direct dans Clover à chaque affichage : ils ne sont pas copiés. 4CCOUNTING garde seulement ce qui suit. Aucun témoin publicitaire ni outil de suivi : seuls les témoins nécessaires (session, langue).', 'Your payments, taxes and refunds are read live from Clover on each view: they are not copied. 4CCOUNTING keeps only the following. No advertising cookie or tracker: only necessary cookies (session, language).')}</p>
+        <p className="muted small">{pick(lang, 'Vos paiements, taxes et remboursements sont lus en direct dans Clover à chaque affichage : les imports de versements gardent les montants et références nécessaires au rapprochement. 4CCOUNTING garde seulement ce qui suit. Aucun témoin publicitaire ni outil de suivi : seuls les témoins nécessaires (session, langue).', 'Your payments, taxes and refunds are read live from Clover on each view: settlement imports retain the amounts and references needed for reconciliation. 4CCOUNTING keeps only the following. No advertising cookie or tracker: only necessary cookies (session, language).')}</p>
         <table className="table"><tbody>
           {Object.entries(counts).sort().map(([k, n]) => <tr key={k}><td>{COLLECTION_LABEL[k] ? pick(lang, ...COLLECTION_LABEL[k]) : k}</td><td className="right">{n}</td></tr>)}
         </tbody></table>
-        {ctx.can('account.export') && <p><a className="btn ghost" href="/api/account/export"><Icon name="download" size={16} /> {pick(lang, 'Télécharger toutes mes données (JSON)', 'Download all my data (JSON)')}</a></p>}
+        {ctx.can('account.export') && <p><a className="btn ghost" href="/api/account/export"><Icon name="download" size={16} /> {pick(lang, 'Exporter les enregistrements (JSON)', 'Export records (JSON)')}</a></p>}
       </Card>
-      {ctx.can('privacy.erase') && (
-        <Card title={pick(lang, 'Effacer toutes les données de 4CCOUNTING', 'Erase all 4CCOUNTING data')} icon="lock">
-          <p className="muted small">{pick(lang, 'Supprime définitivement tout ce que 4CCOUNTING garde pour ce commerce (versements, mouvements, journal d’accès, réglages, jetons Clover). Vos données dans Clover ne sont pas touchées. Irréversible : téléchargez vos données avant.', 'Permanently deletes everything 4CCOUNTING keeps for this business (settlements, movements, access log, settings, Clover tokens). Your data in Clover is not touched. Cannot be undone: download your data first.')}</p>
-          <form method="post" action="/api/privacy/erase" className="row">
+      {ctx.roleVerified && ctx.role === 'owner' && ctx.can('privacy.erase') && (
+        <Card title={pick(lang, 'Demander l’effacement des données du commerce', 'Request erasure of business data')} icon="lock">
+          <p className="muted small">{pick(lang, 'Le responsable doit vérifier les obligations de conservation avant tout effacement. Pour le suivi de votre demande, écrivez à Pierre Lévesque à l’adresse ci-dessus.', 'The privacy officer must review record retention requirements before erasure. Contact Pierre Lévesque at the address above to follow up on your request.')}</p>
+          {request ? <p role="status">{pick(lang, 'Demande enregistrée le', 'Request recorded on')} {request.requestedAt.slice(0, 10)}.</p> : <form method="post" action="/api/privacy/erase" className="row">
             <div className="field"><label htmlFor="confirm">{pick(lang, `Tapez l’identifiant marchand ${merchantId} pour confirmer`, `Type the merchant ID ${merchantId} to confirm`)}</label><input id="confirm" name="confirm" autoComplete="off" required /></div>
-            <button type="submit" className="ghost" style={{ borderColor: 'var(--stop)', color: 'var(--stop)' }}>{pick(lang, 'Effacer définitivement', 'Erase permanently')}</button>
-          </form>
+            <button type="submit" className="ghost" style={{ borderColor: 'var(--stop)', color: 'var(--stop)' }}>{pick(lang, 'Enregistrer la demande', 'Record request')}</button>
+          </form>}
         </Card>
       )}
     </>

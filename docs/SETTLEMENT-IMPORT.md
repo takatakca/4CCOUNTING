@@ -18,3 +18,5 @@ Rules:
 Download a blank template at `/api/reconciliation/template`. Upload the filled CSV to `/api/reconciliation/settlements` from the authenticated Premium dashboard.
 
 The normalized CSV is an integration contract, not a claim that Clover provides this exact export format. Map the merchant's actual settlement report with the accountant before importing it.
+
+PostgreSQL commits each uploaded statement and its payment allocations together. Concurrent uploads for a merchant are serialized during the write. Re-importing identical rows preserves their original source hashes. A conflict rolls back the entire upload. Set SETTLEMENT_TEST_DATABASE_URL to a disposable PostgreSQL database to include the transaction regression in the test suite.

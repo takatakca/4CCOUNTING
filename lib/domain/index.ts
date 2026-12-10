@@ -33,7 +33,7 @@ export const actions: AppAction[] = [
   { key: 'reconciliation.import', fr: 'Importer les relevés de versements', en: 'Import settlement statements', min: 'manager' },
   { key: 'journal.export', fr: 'Exporter les écritures de journal', en: 'Export journal entries', min: 'manager' },
   { key: 'privacy.view', fr: 'Voir les données gardées et les droits (Loi 25)', en: 'See the data kept and the rights (Law 25)', min: 'manager' },
-  { key: 'privacy.erase', fr: 'Effacer toutes les données de 4CCOUNTING', en: 'Erase all 4CCOUNTING data', min: 'owner' },
+  { key: 'privacy.erase', fr: 'Demander l’effacement des données du commerce', en: 'Request erasure of business data', min: 'owner' },
 ];
 
 export const deviceKinds: DeviceKind[] = [];

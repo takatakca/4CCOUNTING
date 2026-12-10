@@ -2,7 +2,7 @@
 
 **App ID Clover (production) :** `VQTZE8C31D8MW`
 **Développeur :** TAKATAK (compte développeur Clover 9KJ25ATT15TTW)
-**État au portail :** brouillon (draft) — rien de soumis.
+**État au portail :** soumission confirmée par le reçu individuel de Clover du 10 novembre 2026. Approbation et disponibilité aux marchands à vérifier.
 **Dépôt :** takatakca/4CCOUNTING
 
 ## Ce que fait l'app
@@ -17,7 +17,7 @@ Chaque app a SES propres paliers. Base = le nécessaire essentiel · Premium = p
 - **Premium 100 $/mois** — + rapprochement versements vs ventes avec écarts signalés ; passif cartes-cadeaux REW4RDS intégré ; coûts de main-d'œuvre ST4FF ; multi-succursales consolidé ; événements de caisse dans le rapprochement.
 - **VIP 150 $/mois** — full kit : capture fiscale complète style MEV (chaque vente reconstituée : articles, taxes, pourboire, tender, appareil, opérateur) ; écritures prêtes à importer ; alertes d'anomalies en continu (webhooks) ; historique illimité par plages de dates.
 
-Prix facturés via les plans d'abonnement du Clover App Market (à créer au portail — voir DEPLOY.md).
+Prix facturés via les plans d'abonnement du Clover App Market (déjà consignés au portail — voir DEPLOY.md).
 
 ## Permissions Clover visées
 
@@ -56,9 +56,13 @@ Application Next.js 16 qui fonctionne (tests verts, build OK). Mise en ligne : `
 - Rapport par période (Base ≤ 31 jours, VIP illimité) et export CSV pour le comptable
 - Ventes des plateformes (Uber Eats, DoorDash, Skip…) reçues de Food Hub, à part
 
+**Candidat de la PR nº 8, 10 décembre 2026**
+
+Le candidat ajoute le rapprochement des versements Clover, les mouvements de cartes-cadeaux REW4RDS, les écritures de journal VIP et les indicateurs d’anomalies. Les pages publiques de confidentialité et de conditions existent en français et en anglais. Un propriétaire vérifié peut enregistrer une demande d’effacement. Pierre Lévesque traite la demande en tenant compte de la conservation des pièces comptables.
+
 **Ce qui reste :**
-- Rapprochement versements vs ventes, passif REW4RDS et coûts ST4FF intégrés (Premium) — les données existent dans
-  ces apps et passent par la suite ; reste à les afficher ici.
+- Obtenir l’acceptation en production du rapprochement, des événements de cartes-cadeaux et des exports avec un marchand autorisé. Le rapport ne confirme pas le dépôt bancaire.
+- Confirmer le contrat des feuilles de temps ST4FF, la correspondance entre marchands et succursales et les règles comptables avant les coûts de main-d’œuvre et la consolidation. Les modules du plan directeur dépendent aussi de l’homologation du socle Facturations pour une première entreprise (section 7 de la spécification).
 - Ce n'est pas un SEV/MEV : les reçus Revenu Québec restent le travail de TAKATAK MEV (QCMEV.CA).
 
 **Développer :** `npm install` · `npm run dev` · `npm run typecheck` · `npm test` · `npm run build`. Règles pour

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { cloverGet, mpath } from '../clover/api';
+import { storeVerifiedSettlements } from './settlement-storage';
 import { getStore } from '../core/store';
 
 const COLLECTION = 'settlements';
-const ALLOCATIONS = 'settlement_allocations';
 const REQUIRED = ['settlement_id', 'settled_at', 'currency', 'gross_cents', 'fees_cents', 'refunds_cents', 'adjustments_cents', 'net_cents', 'payment_ids'] as const;
 
 export interface SettlementInput {
@@ -50,7 +50,7 @@ async function verifiedPayment(merchantId: string, paymentId: string): Promise<{
   const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
   if (!response.ok || !response.json) throw new Error(`Clover payment ${paymentId} could not be verified: ${response.error ?? 'empty response'}`);
   const payment = response.json;
-  if (String(payment.id ?? '') !== paymentId || payment.result !== 'SUCCESS' || !Number.isSafeInteger(Number(payment.amount))) {
+  if (String(payment.id ?? '') !== paymentId || payment.result !== 'SUCCESS' || !Number.isSafeInteger(payment.amount) || payment.amount < 0) {
     throw new Error(`Clover payment ${paymentId} is not a verified successful payment with an integer-cent amount.`);
   }
   const tip = cents(payment.tipAmount); const cashback = cents(payment.cashbackAmount);
@@ -59,7 +59,7 @@ async function verifiedPayment(merchantId: string, paymentId: string): Promise<{
   if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
   let refundSales = 0; let refundSettled = 0;
   for (const refund of refunds) {
-    const amount = Number(refund.amount); const refundTip = cents(refund.tipAmount);
+    const amount = refund?.amount; const refundTip = cents(refund.tipAmount);
     if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(refundTip) || refundTip < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
     refundSales += amount; refundSettled += amount + refundTip;
   }
@@ -129,7 +129,7 @@ export function parseSettlementCsv(input: string): SettlementInput[] {
     if (ids.has(settlementId)) throw new Error(`CSV line ${line}: duplicate settlement_id ${settlementId}.`);
     ids.add(settlementId);
     const settledAt = get('settled_at');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(settledAt) || Number.isNaN(Date.parse(`${settledAt}T00:00:00Z`))) throw new Error(`CSV line ${line}: settled_at must be YYYY-MM-DD.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(settledAt) || Number.isNaN(Date.parse(settledAt)) || new Date(settledAt).toISOString().slice(0, 10) !== settledAt) throw new Error(`CSV line ${line}: settled_at must be YYYY-MM-DD.`);
     const currency = get('currency').toUpperCase();
     if (currency !== 'CAD') throw new Error(`CSV line ${line}: only CAD is accepted; received ${currency || '(blank)'}.`);
     const grossCents = integer(get('gross_cents'), 'gross_cents', line);
@@ -158,7 +158,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
   const sourceSha256 = sha(csv);
   const store = getStore();
   const prepared: SettlementRecord[] = [];
-  let unchanged = 0;
+
 
   for (const row of rows) {
     const settlementKey = `${merchantId}:${row.settlementId}`;
@@ -167,16 +167,10 @@ export async function importSettlements(merchantId: string, csv: string): Promis
       if (existing.merchantId !== merchantId || existing.data.rowSha256 !== row.rowSha256) {
         throw new Error(`Settlement ${row.settlementId} already exists with different source data; it was not overwritten.`);
       }
-      unchanged++;
+      prepared.push(existing.data);
       continue;
     }
 
-    for (const paymentId of row.paymentIds) {
-      const allocation = await store.get<{ settlementId: string }>(ALLOCATIONS, `${merchantId}:${paymentId}`);
-      if (allocation && (allocation.merchantId !== merchantId || allocation.data.settlementId !== row.settlementId)) {
-        throw new Error(`Clover payment ${paymentId} is already allocated to settlement ${allocation.data.settlementId}.`);
-      }
-    }
     const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId));
     const total = found.reduce((t, p) => ({ sales: t.sales + p.sales, settled: t.settled + p.settled, refundSales: t.refundSales + p.refundSales, refundSettled: t.refundSettled + p.refundSettled }), { sales: 0, settled: 0, refundSales: 0, refundSettled: 0 });
     if (!Object.values(total).every(Number.isSafeInteger)) throw new Error(`Clover totals for settlement ${row.settlementId} exceed the safe integer range.`);
@@ -187,14 +181,8 @@ export async function importSettlements(merchantId: string, csv: string): Promis
     prepared.push({ ...row, sourceSha256, status: 'payments_matched', verifiedAt: new Date().toISOString(), grossBasis, refundsBasis });
   }
 
-  // Persist only after every row and every referenced Clover payment has passed validation.
-  for (const settlement of prepared) {
-    await store.put(COLLECTION, `${merchantId}:${settlement.settlementId}`, merchantId, settlement, `${settlement.settledAt}T12:00:00.000Z`);
-    for (const paymentId of settlement.paymentIds) {
-      await store.put(ALLOCATIONS, `${merchantId}:${paymentId}`, merchantId, { settlementId: settlement.settlementId, paymentId }, `${settlement.settledAt}T12:00:00.000Z`);
-    }
-  }
-  return { imported: prepared.length, unchanged, settlements: prepared };
+  const added = await storeVerifiedSettlements(merchantId, prepared);
+  return { imported: added.length, unchanged: rows.length - added.length, settlements: added };
 }
 
 export async function recentSettlements(merchantId: string): Promise<SettlementRecord[]> {

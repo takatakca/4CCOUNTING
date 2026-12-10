@@ -57,3 +57,11 @@ describe('settlement import — verification against Clover', () => {
     expect(await recentSettlements(MID)).toEqual([]);
   });
 });
+
+it('commits each payment once when two settlement uploads race', async () => {
+  const csv = (id: string) => [HEADER, id + ',2026-12-01,CAD,5700,0,0,0,5700,P1'].join('\n');
+  const results = await Promise.allSettled([importSettlements(MID, csv('one')), importSettlements(MID, csv('two'))]);
+  expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+  expect(results.filter(r => r.status === 'rejected')).toHaveLength(1);
+  expect(await recentSettlements(MID)).toHaveLength(1);
+});
