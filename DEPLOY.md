@@ -1,6 +1,6 @@
 # DEPLOY — 4CCOUNTING by TAKATAK (`VQTZE8C31D8MW`)
 
-État : brouillon au portail développeur, scaffold de code déposé dans ce dépôt le 2026-10-28. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
+État de reprise du 10 décembre 2026. La note du 30 octobre confirmait cinq permissions de lecture et trois paliers CAD. Le reçu individuel de Clover du 10 novembre 2026 à 01 h 07 (Montréal) confirme la soumission de 4CCOUNTING. Vérifier la décision courante au portail avant toute action. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
 
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
@@ -23,12 +23,15 @@
 
 ## 4. Soumission
 
-- [ ] Soumettre pour révision seulement quand la fiche, les plans et les tests ci-dessus sont verts.
+- [ ] Consulter le statut de révision individuel. Si une action est requise, Matt confirme la soumission après vérification de la fiche, des plans et des tests ci-dessus.
 
 ## 5. Mise en ligne de l’app (Coolify) — ajouté 2026-10-28
 
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
 Adresse proposée : `https://4ccounting.on2go.ca` (à créer dans le DNS ; toute autre adresse https fonctionne).
+
+> **2026-12-11 — vérifié en ligne :** `4ccounting.on2go.ca` répond **NXDOMAIN** (aucun enregistrement DNS), alors que
+> `foodhub.on2go.ca` répond. Avant tout : créer l'enregistrement DNS `4ccounting` (A ou CNAME vers le serveur Coolify). — Taktak
 
 ### 5.1 Coolify (propriétaire)
 
@@ -97,3 +100,15 @@ Voir `README.md` › « État du code ».
    journal d'activité de plus de 180 jours.
 5. Vérifier après déploiement : ouvrir l'app depuis Clover → le menu de gauche, Compte → Profil (votre nom et votre rôle
    « confirmé »), Compte → Actions autorisées, TAKATAK Suite (les apps installées s'affichent « Installée »).
+
+### Demandes d’effacement du commerce
+
+Dans Vos données, le propriétaire confirmé enregistre une demande par commerce. Une nouvelle soumission affiche la même date. Le responsable peut consulter la file dans la base privée de 4CCOUNTING avec la requête en lecture seule ci-dessous. Traiter également les demandes individuelles reçues à l’adresse de confidentialité. Avant tout effacement, vérifier l’identité, les pièces à conserver et les obligations applicables avec le comptable, puis consigner la décision, les données visées et la réponse dans le dossier privé. Le formulaire ne déclenche aucun envoi de courriel.
+
+```sql
+SELECT key, value->>'requestedAt' AS requested_at
+FROM app_kv
+WHERE key LIKE 'm:%:privacy:erasure-request'
+  AND value->>'status' = 'pending_review'
+ORDER BY value->>'requestedAt';
+```

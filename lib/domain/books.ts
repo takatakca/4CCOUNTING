@@ -13,6 +13,22 @@ import { localDate, localDayRange } from '../core/time';
 export interface DayBook {
   date: string; payments: number; grossCents: number; netSalesCents: number; gstCents: number; qstCents: number; otherTaxCents: number; tipCents: number; refundsCents: number;
   estimatedTax: boolean; byTender: Record<string, number>;
+  /** Money received per tender class: amount + tip − refunds (debit cash-back moves from cash to card). Sum = gross + tips − refunds. */
+  received: Record<TenderClass, number>;
+}
+
+/** card: Clover credit/debit · cash · gift: the REW4RDS gift-card tender · other: any other or custom tender. */
+export type TenderClass = 'card' | 'cash' | 'gift' | 'other';
+export const TENDER_CLASSES: TenderClass[] = ['card', 'cash', 'gift', 'other'];
+/** The custom tender REW4RDS creates in the merchant's Clover (takatakca/REW4RD lib/domain/giftcards.ts TENDER_KEY). */
+export const REW4RDS_TENDER_KEY = 'com.takatak.rew4rds.giftcard';
+
+export function tenderClass(p: any): TenderClass {
+  const key = String(p?.tender?.labelKey ?? '');
+  if (key === 'com.clover.tender.cash') return 'cash';
+  if (key === REW4RDS_TENDER_KEY) return 'gift';
+  if (key === 'com.clover.tender.credit_card' || key === 'com.clover.tender.debit_card' || p?.cardTransaction) return 'card';
+  return 'other';
 }
 
 const isGst = (name: string) => /\b(tps|gst|hst)\b/i.test(name) || /f[ée]d[ée]ral/i.test(name);
@@ -36,7 +52,7 @@ export function splitTax(taxCents: number, rates: Array<{ name?: string; rate?: 
 }
 
 export function bookDay(date: string, payments: any[], start = -Infinity, end = Infinity): DayBook {
-  const b: DayBook = { date, payments: 0, grossCents: 0, netSalesCents: 0, gstCents: 0, qstCents: 0, otherTaxCents: 0, tipCents: 0, refundsCents: 0, estimatedTax: false, byTender: {} };
+  const b: DayBook = { date, payments: 0, grossCents: 0, netSalesCents: 0, gstCents: 0, qstCents: 0, otherTaxCents: 0, tipCents: 0, refundsCents: 0, estimatedTax: false, byTender: {}, received: { card: 0, cash: 0, gift: 0, other: 0 } };
   let tax = 0;
   for (const p of payments) {
     if (p.result && p.result !== 'SUCCESS') continue;
@@ -46,7 +62,11 @@ export function bookDay(date: string, payments: any[], start = -Infinity, end = 
     b.gstCents += s.gst; b.qstCents += s.qst; b.otherTaxCents += s.other; b.estimatedTax ||= s.estimated;
     const label = String(p.tender?.label ?? 'Autre');
     b.byTender[label] = (b.byTender[label] ?? 0) + amount;
-    b.refundsCents += ((p.refunds?.elements ?? []) as any[]).filter((r) => { const at = Number(r.createdTime); return !Number.isFinite(at) || (at >= start && at < end); }).reduce((x, r) => x + (Number(r.amount) || 0), 0);
+    const refunded = ((p.refunds?.elements ?? []) as any[]).filter((r) => { const at = Number(r.createdTime); return !Number.isFinite(at) || (at >= start && at < end); }).reduce((x, r) => x + (Number(r.amount) || 0), 0);
+    b.refundsCents += refunded;
+    const cls = tenderClass(p); const cashback = cls === 'card' ? Number(p.cashbackAmount) || 0 : 0;
+    b.received[cls] += amount + tip + cashback - refunded;
+    b.received.cash -= cashback; // debit cash-back: charged on the card, handed out from the drawer
   }
   b.netSalesCents = b.grossCents - tax - b.refundsCents;
   return b;
