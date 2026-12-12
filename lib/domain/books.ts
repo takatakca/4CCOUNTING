@@ -4,11 +4,11 @@
 //    their rates; a payment without that list is split 5 : 9.975 and marked "estimated".
 //  - Platform sales (Uber Eats, DoorDash, Skip…) arrive from Food Hub (TAKATAK Suite) and are shown apart: the
 //    platforms collect and pay them, they are not Clover payments.
-//  - CSV for the accountant. Base: up to 31 days per report; VIP: any range.
+//  - CSV for the accountant. Base: up to 31 days per report; VIP: up to 400 days.
 //  - Not a sales-recording system (SRS/MEV): Revenu Québec receipts are TAKATAK MEV's job (QCMEV.CA).
-import { cloverGetAll, mpath } from '../clover/api';
+import { cloverGet, mpath } from '../clover/api';
 import { getStore } from '../core/store';
-import { localDate, localDayRange } from '../core/time';
+import { isDate, localDate, localDayRange } from '../core/time';
 
 export interface DayBook {
   date: string; payments: number; grossCents: number; netSalesCents: number; gstCents: number; qstCents: number; otherTaxCents: number; tipCents: number; refundsCents: number;
@@ -62,7 +62,7 @@ export function bookDay(date: string, payments: any[], start = -Infinity, end = 
     b.gstCents += s.gst; b.qstCents += s.qst; b.otherTaxCents += s.other; b.estimatedTax ||= s.estimated;
     const label = String(p.tender?.label ?? 'Autre');
     b.byTender[label] = (b.byTender[label] ?? 0) + amount;
-    const refunded = ((p.refunds?.elements ?? []) as any[]).filter((r) => { const at = Number(r.createdTime); return !Number.isFinite(at) || (at >= start && at < end); }).reduce((x, r) => x + (Number(r.amount) || 0), 0);
+    const refunded = ((p.refunds?.elements ?? []) as any[]).filter((r) => { const at = Number(r.createdTime); return !r.voided && (!Number.isFinite(at) || (at >= start && at < end)); }).reduce((x, r) => x + (Number(r.amount) || 0), 0);
     b.refundsCents += refunded;
     const cls = tenderClass(p); const cashback = cls === 'card' ? Number(p.cashbackAmount) || 0 : 0;
     b.received[cls] += amount + tip + cashback - refunded;
@@ -72,23 +72,76 @@ export function bookDay(date: string, payments: any[], start = -Infinity, end = 
   return b;
 }
 
-export async function dayBook(mid: string, date: string): Promise<{ ok: true; book: DayBook } | { ok: false; error: string }> {
-  const [start, end] = localDayRange(date);
-  const r = await cloverGetAll<any>(mid, mpath(mid, '/payments'), { filter: [`createdTime>=${start}`, `createdTime<${end}`], expand: 'tender,refunds,taxRates' });
-  if (!r.ok) return { ok: false, error: r.error ?? 'Could not read Clover payments.' };
-  return { ok: true, book: bookDay(date, r.items, start, end) };
+// A partial page set must never be presented as a complete accounting report.
+async function readDay(mid: string, resource: 'payments' | 'refunds', start: number, end: number) {
+  const items: any[] = [];
+  const expand = resource === 'payments' ? 'tender,taxRates' : 'payment,overrideMerchantTender';
+  for (let offset = 0; ; offset += 1000) {
+    const result = await cloverGet(mid, mpath(mid, '/' + resource), {
+      filter: [`createdTime>=${start}`, `createdTime<${end}`], expand, limit: 1000, offset,
+    });
+    const page = result.json?.elements;
+    if (!result.ok || !Array.isArray(page) || page.length > 1000 || items.length + page.length > 10_000) {
+      return { ok: false as const, error: `Could not read a complete day of Clover ${resource}.` };
+    }
+    items.push(...page);
+    if (page.length < 1000) return { ok: true as const, items };
+  }
 }
 
-export function datesBetween(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (let d = new Date(`${from}T12:00:00Z`); d <= new Date(`${to}T12:00:00Z`) && out.length < 400; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
-  return out;
+const calendarDate = (date: string) => isDate(date) && date >= '0100-01-01' && new Date(date).toISOString().slice(0, 10) === date;
+
+export async function dayBook(mid: string, date: string): Promise<{ ok: true; book: DayBook } | { ok: false; error: string }> {
+  if (!calendarDate(date)) return { ok: false, error: 'Invalid calendar date.' };
+  const [start, end] = localDayRange(date);
+  const payments = await readDay(mid, 'payments', start, end);
+  if (!payments.ok) return payments;
+  const tenders = new Map<string, TenderClass>();
+  for (const p of payments.items) {
+    if (p?.result && p.result !== 'SUCCESS') continue;
+    if (!Number.isSafeInteger(p?.amount) || (p.id && tenders.has(p.id))) return { ok: false, error: 'Incomplete or duplicate Clover payment.' };
+    if (p.id) tenders.set(p.id, tenderClass(p));
+  }
+  // A refund belongs to its own local day, even when the sale predates the report.
+  // Never count the payment expansion a second time.
+  const refunds = await readDay(mid, 'refunds', start, end);
+  if (!refunds.ok) return refunds;
+  const book = bookDay(date, payments.items.map(p => ({ ...p, refunds: undefined })));
+  const seen = new Map<string, string>();
+  for (const r of refunds.items) {
+    if (typeof r?.id !== 'string' || !r.id.trim() || !Number.isSafeInteger(r.createdTime) || r.createdTime < 0 ||
+        !Number.isSafeInteger(r.amount) || r.amount < 0 || (r.voided != null && typeof r.voided !== 'boolean')) {
+      return { ok: false, error: 'Incomplete Clover refund.' };
+    }
+    if (r.createdTime < start || r.createdTime >= end) continue;
+    const tender = r.overrideMerchantTender ? tenderClass({ tender: r.overrideMerchantTender })
+      : tenders.get(r.payment?.id) ?? tenderClass(r.payment);
+    const signature = JSON.stringify([r.createdTime, r.amount, !!r.voided, r.payment?.id, tender]);
+    if (seen.has(r.id)) {
+      if (seen.get(r.id) !== signature) return { ok: false, error: 'Conflicting Clover refund records.' };
+      continue;
+    }
+    seen.set(r.id, signature);
+    if (r.voided) continue;
+    book.received[tender] -= r.amount;
+    book.refundsCents += r.amount;
+    book.netSalesCents -= r.amount;
+  }
+  return { ok: true, book };
+}
+
+function datesBetween(from: string, to: string, maxDays: number): string[] {
+  const start = Date.parse(from);
+  const count = 1 + (Date.parse(to) - start) / 86_400_000;
+  if (count > maxDays) return [];
+  return Array.from({ length: count }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
 }
 
 export async function rangeBooks(mid: string, from: string, to: string, maxDays: number): Promise<{ ok: true; days: DayBook[] } | { ok: false; error: string }> {
-  const dates = datesBetween(from, to);
-  if (!dates.length) return { ok: false, error: '"from" must be on or before "to".' };
-  if (dates.length > maxDays) return { ok: false, error: `At most ${maxDays} days per report on this plan.` };
+  if (!calendarDate(from) || !calendarDate(to)) return { ok: false, error: 'Invalid calendar date.' };
+  if (from > to) return { ok: false, error: '"from" must be on or before "to".' };
+  const dates = datesBetween(from, to, maxDays);
+  if (!dates.length) return { ok: false, error: `At most ${maxDays} days per report on this plan.` };
   if (to > localDate()) return { ok: false, error: 'The report cannot go past today.' };
   const days: DayBook[] = [];
   for (const d of dates) {

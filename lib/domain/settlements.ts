@@ -59,7 +59,8 @@ async function verifiedPayment(merchantId: string, paymentId: string): Promise<{
   if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
   let refundSales = 0; let refundSettled = 0;
   for (const refund of refunds) {
-    const amount = refund?.amount; const refundTip = cents(refund.tipAmount);
+    if (refund?.voided === true) continue;
+    const amount = refund?.amount; const refundTip = cents(refund?.tipAmount);
     if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(refundTip) || refundTip < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
     refundSales += amount; refundSettled += amount + refundTip;
   }
