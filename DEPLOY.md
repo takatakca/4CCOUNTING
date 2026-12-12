@@ -30,6 +30,9 @@
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
 Adresse proposée : `https://4ccounting.on2go.ca` (à créer dans le DNS ; toute autre adresse https fonctionne).
 
+> **2026-12-11 — vérifié en ligne :** `4ccounting.on2go.ca` répond **NXDOMAIN** (aucun enregistrement DNS), alors que
+> `foodhub.on2go.ca` répond. Avant tout : créer l'enregistrement DNS `4ccounting` (A ou CNAME vers le serveur Coolify). — Taktak
+
 ### 5.1 Coolify (propriétaire)
 
 1. Coolify → **New resource → Public/Private repository** → `takatakca/4CCOUNTING` → branche `main`
