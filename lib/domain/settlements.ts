@@ -77,25 +77,51 @@ function sha(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
+type CsvRecord = { line: number; cells: string[] };
+
+function parseCsv(text: string): CsvRecord[] {
+  const rows: CsvRecord[] = [];
+  let cells: string[] = [];
   let field = '';
-  let quoted = false;
+  let line = 1;
+  let start = line;
+  let state: 'plain' | 'quoted' | 'closed' = 'plain';
+  const finishRecord = () => {
+    // Skip blank physical lines only. A row of delimiters is a malformed record.
+    if (cells.length || field.trim() || state === 'closed') {
+      cells.push(field);
+      rows.push({ line: start, cells });
+    }
+    cells = [];
+    field = '';
+    state = 'plain';
+  };
+
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (quoted) {
+    if (c === '\n' || c === '\r') {
+      const newline = c === '\r' && text[i + 1] === '\n' ? '\r\n' : c;
+      i += newline.length - 1;
+      line++;
+      if (state === 'quoted') field += newline;
+      else { finishRecord(); start = line; }
+    } else if (state === 'quoted') {
       if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
+      else if (c === '"') state = 'closed';
       else field += c;
-    } else if (c === '"' && field.length === 0) quoted = true;
-    else if (c === ',') { row.push(field); field = ''; }
-    else if (c === '\n') { row.push(field.replace(/\r$/, '')); if (row.some((v) => v.trim())) rows.push(row); row = []; field = ''; }
-    else field += c;
+    } else if (c === ',') {
+      cells.push(field);
+      field = '';
+      state = 'plain';
+    } else if (state === 'closed') {
+      if (c !== ' ' && c !== '\t') throw new Error('CSV line ' + line + ': unexpected text after a closing quote.');
+    } else if (c === '"') {
+      if (field.length) throw new Error('CSV line ' + line + ': unexpected quote inside an unquoted field.');
+      state = 'quoted';
+    } else field += c;
   }
-  if (quoted) throw new Error('CSV contains an unterminated quoted field.');
-  row.push(field.replace(/\r$/, ''));
-  if (row.some((v) => v.trim())) rows.push(row);
+  if (state === 'quoted') throw new Error('CSV line ' + start + ': unterminated quoted field.');
+  finishRecord();
   return rows;
 }
 
@@ -113,15 +139,14 @@ export function parseSettlementCsv(input: string): SettlementInput[] {
   if (!text.trim()) throw new Error('The settlement CSV is empty.');
   const rows = parseCsv(text);
   if (rows.length < 2) throw new Error('The settlement CSV must contain a header and at least one settlement.');
-  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const headers = rows[0].cells.map((h) => h.trim().toLowerCase());
   if (new Set(headers).size !== headers.length) throw new Error('The settlement CSV contains duplicate column names.');
   const missing = REQUIRED.filter((h) => !headers.includes(h));
   if (missing.length) throw new Error(`Missing required CSV columns: ${missing.join(', ')}.`);
   const index = Object.fromEntries(REQUIRED.map((h) => [h, headers.indexOf(h)])) as Record<typeof REQUIRED[number], number>;
   const ids = new Set<string>();
   const allPayments = new Set<string>();
-  return rows.slice(1).map((cells, i) => {
-    const line = i + 2;
+  return rows.slice(1).map(({ cells, line }) => {
     if (cells.length !== headers.length) throw new Error(`CSV line ${line}: expected ${headers.length} columns, received ${cells.length}.`);
     const get = (key: typeof REQUIRED[number]) => (cells[index[key]] ?? '').trim();
     const settlementId = get('settlement_id');
@@ -138,8 +163,8 @@ export function parseSettlementCsv(input: string): SettlementInput[] {
     const adjustmentsCents = integer(get('adjustments_cents'), 'adjustments_cents', line, true);
     const netCents = integer(get('net_cents'), 'net_cents', line);
     if (grossCents - feesCents - refundsCents + adjustmentsCents !== netCents) throw new Error(`CSV line ${line}: gross - fees - refunds + adjustments must equal net.`);
-    const paymentIds = get('payment_ids').split(';').map((v) => v.trim()).filter(Boolean);
-    if (!paymentIds.length || paymentIds.some((v) => !/^[A-Za-z0-9._:-]{1,128}$/.test(v))) throw new Error(`CSV line ${line}: payment_ids must contain Clover payment IDs separated by semicolons.`);
+    const paymentIds = get('payment_ids').split(';').map((v) => v.trim());
+    if (paymentIds.some((v) => !/^[A-Za-z0-9._:-]{1,128}$/.test(v))) throw new Error(`CSV line ${line}: payment_ids must contain Clover payment IDs separated by semicolons.`);
     for (const paymentId of paymentIds) {
       if (allPayments.has(paymentId)) throw new Error(`CSV line ${line}: payment ${paymentId} appears more than once in this file.`);
       allPayments.add(paymentId);
