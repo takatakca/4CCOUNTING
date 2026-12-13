@@ -1,3 +1,4 @@
+import { eventTime, orderCents, updateMovement } from './suite-ledger';
 // 4CCOUNTING — the merchant's books from Clover payments, Québec taxes split.
 //  - Each day (Montréal time): payments, gross, GST (TPS 5 %), QST (TVQ 9.975 %), other taxes, tips, refunds,
 //    net sales, by tender. A payment's tax is split by its own tax rates (Clover PaymentTaxRate list) in proportion of
@@ -110,17 +111,38 @@ export function booksCsv(days: DayBook[]): string {
 
 // ---- platform sales from Food Hub ----
 export const PLATFORM = 'platform_orders';
-export interface PlatformOrder { orderId: string; channel: string; status: string; totalCents: number; taxCents: number; tipCents: number; placedAt: string }
+export interface PlatformOrder { orderId: string; channel: string; status: string; totalCents: number; taxCents: number; tipCents: number; placedAt: string; eventAt?: string }
 
-export async function recordPlatformOrder(order: any): Promise<boolean> {
+export async function recordPlatformOrder(order: any, event?: { createdAt: string; type: string }): Promise<boolean> {
   const mid = order?.cloverMerchantId;
-  if (!mid || !order?.orderId) return false;
-  const rec: PlatformOrder = {
-    orderId: String(order.orderId), channel: String(order.channel ?? 'other'), status: String(order.status ?? ''), placedAt: String(order.placedAt ?? new Date().toISOString()),
-    totalCents: Math.round((Number(order.total) || 0) * 100), taxCents: Math.round((Number(order.tax) || 0) * 100), tipCents: Math.round((Number(order.tip) || 0) * 100),
-  };
-  await getStore().put(PLATFORM, `${mid}:${rec.orderId}`, String(mid), rec, rec.placedAt);
-  return true;
+  const ref = order?.orderId;
+  if (typeof mid !== 'string' || !/^[A-Z0-9]{6,20}$/.test(mid) ||
+      !(typeof ref === 'string' && ref.trim() && ref === ref.trim() || Number.isSafeInteger(ref))) return false;
+  const orderId = String(ref);
+  const eventAt = eventTime(event?.createdAt);
+  if (event?.createdAt && !eventAt) return false;
+  return updateMovement<PlatformOrder>(PLATFORM, mid, orderId, previous => {
+    // Creation is a one-time snapshot. Only a status event can revise an existing order.
+    if (previous && event?.type === 'order.created') return true;
+    if (previous?.eventAt) {
+      if (!eventAt) return false;
+      if (eventAt < previous.eventAt) return true;
+    }
+    // Status notifications may carry only the changed fields. Never book them on the server clock.
+    const placedAt = eventTime(order.placedAt === undefined ? previous?.placedAt : order.placedAt);
+    const totalCents = order.total === undefined ? previous?.totalCents : orderCents(order.total);
+    const taxCents = order.tax === undefined ? previous?.taxCents ?? 0 : orderCents(order.tax);
+    const tipCents = order.tip === undefined ? previous?.tipCents ?? 0 : orderCents(order.tip);
+    const channel = order.channel === undefined ? previous?.channel ?? 'other' : order.channel;
+    const status = order.status === undefined ? previous?.status ?? '' : order.status;
+    if (!placedAt || totalCents == null || taxCents == null || tipCents == null ||
+        ![totalCents, taxCents, tipCents].every(Number.isSafeInteger) ||
+        typeof channel !== 'string' || !channel.trim() || typeof status !== 'string' ||
+        (event?.type === 'order.status_changed' && !status.trim())) return false;
+    const data: PlatformOrder = { orderId, channel, status, totalCents, taxCents, tipCents, placedAt };
+    if (eventAt) data.eventAt = eventAt;
+    return { data, at: placedAt };
+  });
 }
 
 export async function platformTotals(mid: string, from: string, to: string): Promise<Array<{ channel: string; orders: number; totalCents: number }>> {
