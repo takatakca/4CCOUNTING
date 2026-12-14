@@ -108,20 +108,25 @@ export async function rangeCashEvents(mid: string, from: string, to: string, max
   const seenIds = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (!item || typeof item.type !== 'string' || !Number.isSafeInteger(item.amountChange) || !Number.isSafeInteger(item.timestamp)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.' };
+    }
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const type = typeof item.type === 'string' ? item.type.trim() : '';
+    if (!id || id.length > 128 || !type || type.length > 40 ||
+        !Number.isSafeInteger(item.amountChange) || !Number.isSafeInteger(item.timestamp)) {
       return { ok: false, error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.' };
     }
     if (item.timestamp < start || item.timestamp >= end) {
       return { ok: false, error: 'Clover returned an event outside the selected Montréal period. No partial report was shown.' };
     }
-    const id = shortText(item.id, 128) ?? String(item.timestamp) + ':' + i;
     if (seenIds.has(id)) {
       return { ok: false, error: 'Clover returned duplicate cash events. No partial report was shown.' };
     }
     seenIds.add(id);
     events.push({
       id,
-      type: item.type.slice(0, 40),
+      type,
       amountChange: item.amountChange,
       timestamp: item.timestamp,
       note: shortText(item.note, 200),
