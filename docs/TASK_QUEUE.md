@@ -22,8 +22,7 @@
   `st4ff.labour_day` `{ merchantId, date, hours, costCents }` via Food Hub — à décider côté ST4FF.
 - **REW4RDS — rechargements** : `reloadCard` n'émet rien ; 4CCOUNTING accepte déjà `rew4rd.card_reloaded` (même forme).
 - **Multi-succursales consolidé** : il faut une règle « quels marchands Clover forment une entreprise » (Food Hub ou réglage) — décision Matt.
-- **Événements de caisse (Premium)** : l'API Clover `cash_events` n'a pas pu être vérifiée dans la documentation depuis
-  cette session (page inaccessible) ; à confirmer avec la permission requise avant de coder.
+- **Événements de caisse (Premium)** : documentation officielle confirmée — [GET /v3/merchants/{mId}/cash_events](https://docs.clover.com/dev/reference/cashgetallcashevents) expose `type`, `amountChange`, `timestamp`, `note`, `employee` et `device`; filtre `timestamp`, expansion `employee,device`. La [clé webhook CA](https://docs.clover.com/dev/docs/webhooks) correspond aux ajustements de caisse et demande `Read merchant`; cette app demande déjà `Merchant R` et s'abonne à `CA` dans `config/app.config.json`. Candidat implémenté en lecture seule sur `feat/4ccounting-cash-events-read-20261214`, séparé des ventes et des écritures comptables; CI/PR à vérifier. La permission réellement accordée à chaque marchand et le résultat live restent à confirmer après rétablissement DNS/Coolify.
 
 ## Kit commun (9 apps à la fois — règle AGENTS.md)
 
