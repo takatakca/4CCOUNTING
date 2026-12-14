@@ -105,13 +105,22 @@ export async function rangeCashEvents(mid: string, from: string, to: string, max
   }
 
   const events: CashEvent[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (!item || typeof item.type !== 'string' || !Number.isSafeInteger(item.amountChange) || !Number.isSafeInteger(item.timestamp)) {
       return { ok: false, error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.' };
     }
+    if (item.timestamp < start || item.timestamp >= end) {
+      return { ok: false, error: 'Clover returned an event outside the selected Montréal period. No partial report was shown.' };
+    }
+    const id = shortText(item.id, 128) ?? String(item.timestamp) + ':' + i;
+    if (seenIds.has(id)) {
+      return { ok: false, error: 'Clover returned duplicate cash events. No partial report was shown.' };
+    }
+    seenIds.add(id);
     events.push({
-      id: shortText(item.id, 128) ?? String(item.timestamp) + ':' + i,
+      id,
       type: item.type.slice(0, 40),
       amountChange: item.amountChange,
       timestamp: item.timestamp,

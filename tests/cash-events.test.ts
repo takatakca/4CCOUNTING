@@ -59,6 +59,23 @@ describe('Clover cash events', () => {
     expect(await rangeCashEvents(MID, '2026-10-27', '2026-10-27', 31)).toMatchObject({ ok: false });
   });
 
+  it('rejects an event outside the requested Montréal day even if Clover returns it', async () => {
+    events = [{ id: 'outside', type: 'LOAD', amountChange: 100, timestamp: Date.parse('2026-10-27T03:59:59Z') }];
+    const r = await rangeCashEvents(MID, '2026-10-27', '2026-10-27', 31);
+    expect(r).toMatchObject({ ok: false, error: 'Clover returned an event outside the selected Montréal period. No partial report was shown.' });
+  });
+
+  it('rejects duplicate event IDs across pages rather than showing duplicate movements', async () => {
+    events = Array.from({ length: 1001 }, (_, i) => ({
+      id: 'event-' + i, type: 'ADJUSTMENT', amountChange: i - 500,
+      timestamp: Date.parse('2026-10-27T17:00:00Z') + i,
+    }));
+    events[1000].id = 'event-0';
+    const r = await rangeCashEvents(MID, '2026-10-27', '2026-10-27', 31);
+    expect(r).toMatchObject({ ok: false, error: 'Clover returned duplicate cash events. No partial report was shown.' });
+    expect(calls.filter((c) => c.path.endsWith('/cash_events'))).toHaveLength(2);
+  });
+
   it('rejects invalid, reversed, overlong and future periods before calling Clover', async () => {
     expect(await rangeCashEvents(MID, '2026-10-27', '2026-10-26', 31)).toMatchObject({ ok: false });
     expect(await rangeCashEvents(MID, '2026-10-01', '2026-11-01', 31)).toMatchObject({ ok: false });
