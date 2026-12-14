@@ -76,6 +76,33 @@ describe('Clover cash events', () => {
     expect(calls.filter((c) => c.path.endsWith('/cash_events'))).toHaveLength(2);
   });
 
+  it('rejects missing, blank and oversized Clover event IDs instead of fabricating identifiers', async () => {
+    const timestamp = Date.parse('2026-10-27T17:00:00Z');
+    const invalid = [
+      { type: 'LOAD', amountChange: 100, timestamp },
+      { id: '   ', type: 'LOAD', amountChange: 100, timestamp },
+      { id: 'x'.repeat(129), type: 'LOAD', amountChange: 100, timestamp },
+    ];
+    for (const event of invalid) {
+      events = [event];
+      expect(await rangeCashEvents(MID, '2026-10-27', '2026-10-27', 31)).toMatchObject({
+        ok: false,
+        error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.',
+      });
+    }
+  });
+
+  it('rejects blank and oversized event types instead of silently truncating them', async () => {
+    const timestamp = Date.parse('2026-10-27T17:00:00Z');
+    for (const type of ['   ', 'X'.repeat(41)]) {
+      events = [{ id: 'event-valid', type, amountChange: 100, timestamp }];
+      expect(await rangeCashEvents(MID, '2026-10-27', '2026-10-27', 31)).toMatchObject({
+        ok: false,
+        error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.',
+      });
+    }
+  });
+
   it('rejects invalid, reversed, overlong and future periods before calling Clover', async () => {
     expect(await rangeCashEvents(MID, '2026-10-27', '2026-10-26', 31)).toMatchObject({ ok: false });
     expect(await rangeCashEvents(MID, '2026-10-01', '2026-11-01', 31)).toMatchObject({ ok: false });
