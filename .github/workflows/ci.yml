@@ -32,6 +32,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/verify-live.node-test.mjs
       - run: npm run typecheck
       - run: npm test
         env:
