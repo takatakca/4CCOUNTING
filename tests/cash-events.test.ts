@@ -37,6 +37,8 @@ describe('Clover cash events', () => {
     expect(requests[0].search).toContain('expand=employee%2Cdevice');
     expect(requests[0].search).toContain('filter=timestamp%3E%3D');
     expect(requests[0].search).toContain('filter=timestamp%3C');
+    const fetchCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/cash_events'));
+    expect((fetchCall?.[1]?.headers as Record<string, string>)?.['User-Agent']).toBe('4CCOUNTING / 0.1.0 (Node.js; TAKATAK)');
     expect(JSON.stringify(r)).not.toContain('private@example.test');
   });
 
