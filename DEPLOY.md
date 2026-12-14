@@ -1,6 +1,6 @@
 # DEPLOY — 4CCOUNTING by TAKATAK (`VQTZE8C31D8MW`)
 
-État de reprise du 10 décembre 2026. La note du 30 octobre confirmait cinq permissions de lecture et trois paliers CAD. Le reçu individuel de Clover du 10 novembre 2026 à 01 h 07 (Montréal) confirme la soumission de 4CCOUNTING. Vérifier la décision courante au portail avant toute action. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
+État de reprise du 14 décembre 2026. `main` reste au SHA `ce8689e6`; PR #9–#17 non fusionnées. La note du 30 octobre confirmait cinq permissions de lecture et trois paliers CAD. Le reçu individuel de Clover du 10 novembre 2026 à 01 h 07 (Montréal) confirme la soumission de 4CCOUNTING. Vérifier la décision courante au portail avant toute action. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
 
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
@@ -28,17 +28,21 @@
 ## 5. Mise en ligne de l’app (Coolify) — ajouté 2026-10-28
 
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
-Adresse proposée : `https://4ccounting.on2go.ca` (à créer dans le DNS ; toute autre adresse https fonctionne).
+Adresse cible : `https://4ccounting.on2go.ca`.
 
-> **2026-12-11 — vérifié en ligne :** `4ccounting.on2go.ca` répond **NXDOMAIN** (aucun enregistrement DNS), alors que
-> `foodhub.on2go.ca` répond. Avant tout : créer l'enregistrement DNS `4ccounting` (A ou CNAME vers le serveur Coolify). — Taktak
+> **2026-12-14 — LIVE NO-GO :** dernière sonde publique indépendante à 08:11:14 HNE : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS et aucun statut applicatif/SHA ([run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255)). Le contrôle local 08:48 HNE ne résout ni ce domaine ni les résolveurs externes et ne fournit donc pas de nouveau verdict.
+
+Avant toute modification, identifier la ressource Coolify existante correspondant exactement à `takatakca/4CCOUNTING`, confirmer sa branche, son domaine et sa cible DNS. **Ne pas créer de ressource ou de base en double et ne jamais deviner l’adresse IP.**
 
 ### 5.1 Coolify (propriétaire)
 
-1. Coolify → **New resource → Public/Private repository** → `takatakca/4CCOUNTING` → branche `main`
-   (après fusion de la PR) → **Build pack : Dockerfile** → port **3000** → domaine `https://4ccounting.on2go.ca`.
-2. Base de données : Coolify → **New resource → PostgreSQL 16** (une par app, ou une base partagée avec un utilisateur
-   par app) → copier l'URL interne dans `DATABASE_URL`. Les tables se créent seules au premier appel.
+1. **Retrouver la ressource d’application existante** dans Coolify et confirmer le dépôt exact `takatakca/4CCOUNTING`,
+   la branche `main`, le build pack Dockerfile, le port **3000** et le domaine `https://4ccounting.on2go.ca`.
+   Ne pas choisir « New resource » si une ressource correspondante existe. Toute création nouvelle exige une confirmation
+   explicite du propriétaire après vérification qu’il n’existe aucun doublon.
+2. **Retrouver la base PostgreSQL existante** rattachée à cette app et confirmer volume persistant, sauvegardes et URL interne.
+   Ne pas créer une seconde base ni remplacer `DATABASE_URL` avant d’avoir identifié la base et protégé les données.
+   Une nouvelle base PostgreSQL 16 n’est créée qu’après confirmation qu’aucune base de production n’existe et autorisation du propriétaire.
 3. Variables d'environnement (Runtime) — **noms seulement ici, valeurs dans Coolify** :
 
 | Variable | Valeur |
@@ -56,7 +60,7 @@ Adresse proposée : `https://4ccounting.on2go.ca` (à créer dans le DNS ; toute
 | `NEVER_WRITE_MERCHANTS` | `RNVTBYMCKXEJ1` (On2GO.ca dormant — lecture seule) |
 | `FOODHUB_URL` / `FOODHUB_SUITE_SECRET` | facultatif — lien Suite TAKATAK (voir 5.3) |
 
-4. Deploy. Vérifier `https://4ccounting.on2go.ca/api/health` → `"ok": true`, `"storageMode": "postgres"`, `"missing": []`.
+4. Après autorisation de livraison et fusion des PR approuvées, déployer. Vérifier `https://4ccounting.on2go.ca/api/health` → `"ok": true`, `"storageMode": "postgres"`, `"missing": []`.
 5. Tâche planifiée Coolify (toutes les 5 min) : `curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" https://4ccounting.on2go.ca/api/cron`.
 
 ### 5.2 Developer Dashboard Clover (app `VQTZE8C31D8MW`)

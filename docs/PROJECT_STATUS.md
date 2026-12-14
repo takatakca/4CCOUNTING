@@ -1,32 +1,33 @@
 # 4CCOUNTING — État du projet
 
-**Mis à jour :** 2026-12-14 08:21 HNE — succession GPT-6.2 @ Chat
-**Branche / PR :** `feat/4ccounting-cash-events-read-20261214` → [PR #17](https://github.com/takatakca/4CCOUNTING/pull/17) (ready for review, non fusionnée); PR #16 reste la validation cumulative précédente. `main` = `ce8689e67e717af883539d998ef2253170d2a3a4`. Fusion : Matt seulement.
+**Mis à jour :** 2026-12-14 08:48 HNE — succession GPT-6.2 @ Chat
+**Branche / PR :** `feat/4ccounting-cash-events-read-20261214` → [PR #17](https://github.com/takatakca/4CCOUNTING/pull/17), HEAD `1d86a859825fd51676a2135fad7bd793105d0abd` (ready for review, non fusionnée). `main` = `ce8689e67e717af883539d998ef2253170d2a3a4` (inchangé). Fusion `main` réservée au propriétaire.
 
 ## En une phrase
 
-Le code est complet pour Base, Premium (sauf ST4FF et multi-succursales) et VIP, vérifié en CI et en production locale
-sur PostgreSQL ; **l'app n'est pas encore en ligne** : `4ccounting.on2go.ca` n'existe pas dans le DNS.
+`main` est toujours au SHA `ce8689e6`; les correctifs #9–#17 sont des PR non fusionnées. Le code de la branche #17 est testé, mais **l’application n’est pas en ligne et n’est pas certifiée LIVE**. La priorité externe reste l’identification de la ressource Coolify existante et la restauration du DNS exact.
 
 ## Vérifié
 
 | Quoi | Résultat | Où / quand |
 |---|---|---|
-| TypeScript, 89 tests (dont PostgreSQL), build de production | réussis | CI PR #8 (`verify` vert sur 395311e) et local 2026-12-11 avec PostgreSQL 16.15 |
-| Serveur de production (standalone) + PostgreSQL | `/api/health` 200, `storageMode: postgres`, commit `395311e` | local, 2026-12-11 |
-| Pages légales FR/EN (`/legal/confidentialite`, `/conditions`, `/privacy`, `/terms`) | 200, Pierre Lévesque nommé, liens en bas de l'accueil | local, 2026-12-11 |
-| Routes protégées (journal, versements, effacement) sans session | 401 | local, 2026-12-11 |
-| Page inconnue | 404 | local, 2026-12-11 |
-| `npm audit` | 0 avis (Next 16.4.6) | session Codex 2026-12-10 |
-| **En ligne** `https://4ccounting.on2go.ca` | **NXDOMAIN confirmé** : Google et Cloudflare status 3 pour A/AAAA/CNAME; 0/12 HTTPS, aucun statut HTTP applicatif ni SHA | sonde publique 2026-12-14 08:11:14 HNE, [run 49279665255 tentative 2](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255) |
-| Food Hub en ligne (même domaine) | `/api/health` `ok: true` | 2026-12-12 03:27 UTC |
+| `main` | `ce8689e67e717af883539d998ef2253170d2a3a4`, PR #8 fusionnée; inchangé durant cette reprise | GitHub, 2026-12-14 08:48 HNE |
+| PR #9–#14 | six CI individuelles SUCCESS; correctifs de remboursements, totaux, CSV, doublons, événements Suite et vérificateur | GitHub Actions, contrôles de reprise 2026-12-14 |
+| PR #16 — validation cumulative uniquement | 189/189 tests applicatifs, 14/14 tests vérificateur, 50/50 contrôles standalone/restauration synthétique; PostgreSQL 16.16, TypeScript, build SUCCESS | [CI 49279665248](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665248); brouillon non fusionnable/livrable |
+| PR #17 — cash events | HEAD `1d86a859`; 95/95 tests dans 9 fichiers, TypeScript, PostgreSQL 16.16, build SUCCESS | [CI 49301099366](https://github.com/takatakca/4CCOUNTING/actions/runs/49301099366), 2026-12-14 08:48 HNE |
+| Contrôles de données PR #17 | timestamp borné à la plage Montréal; identifiants dupliqués refusés; aucun rapport partiel en cas d’anomalie | tests `cash-events.test.ts`, inclus dans 95/95 |
+| Production — dernière sonde publique indépendante | Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS, aucun statut HTTP applicatif, titre ou SHA | [run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255), observation 2026-12-14 08:11:14 HNE |
+| Production — nouveau contrôle local | `getent` et `curl` ne résolvent pas le domaine; `dns.google` et `cloudflare-dns.com` non plus. Ce contrôle ne permet pas de conclure à NXDOMAIN | environnement de cette reprise, 08:48 HNE |
+| Coolify | onglet navigateur connecté inaccessible dans ce contexte; ressource, cible DNS, SHA déployé et PostgreSQL production non vérifiés | 2026-12-14 |
 
-## Candidat de code — 14 décembre 2026
+## Candidat de code — PR #17
 
-- Branche `feat/4ccounting-cash-events-read-20261214` : journal Premium des événements Clover `cash_events`, en lecture seule. Les montants signés (cents Clover, affichés en CAD) et les horodatages sont présentés sans agrégation; ils ne sont pas ajoutés aux ventes, aux taxes, au rapprochement ni au journal comptable. [Clover documente les montants monétaires de l'API en cents](https://docs.clover.com/dev/docs/managing-items-item-groups).
-- Source Clover : endpoint officiel `GET /v3/merchants/{mId}/cash_events`; la clé de webhook `CA` (cash adjustments) est associée à `Read merchant`. `config/app.config.json` indique déjà `Merchant R` et l'abonnement `CA`; aucune permission d'écriture ou modification de portail n'est demandée.
-- Pagination, limite explicite à 10 000 événements, validation fail-closed des montants/horodatages, filtrage sur les jours Montréal et sélection minimale des champs employés/appareils.
-- PR [#17](https://github.com/takatakca/4CCOUNTING/pull/17), prête pour revue, non fusionnée. La tête de code `acb34bbb72d56e1415ea12d90e0f395ac66413a0` a passé la CI run `49295324139` : npm ci, typecheck, 93 tests/9 fichiers (dont 4 cash-events), build Next.js; toutes les étapes sont SUCCESS. PR #17 prête pour revue, non fusionnée.  Non déployé et non certifié LIVE. Sonde fraîche à 08:11 HNE : Google/Cloudflare NXDOMAIN, 0/12 HTTPS. L'opérateur autorisé doit rétablir DNS/Coolify; permission effective par marchand et recette Clover restent à vérifier ensuite.
+- Écran Premium « Événements de caisse » via `GET /v3/merchants/{mId}/cash_events`, en lecture seule. Aucun POST/PUT/DELETE Clover.
+- Montants signés conservés en cents; horodatages affichés en heure de Montréal. Les événements ne sont pas ajoutés aux ventes, taxes, rapprochements ou écritures.
+- Pagination Clover `limit`/`offset` jusqu’à 1 000 par page, plafond 10 000 avec sonde de troncature. Validation fail-closed des montants et horodatages, plage temporelle locale vérifiée et doublons d’identifiants refusés.
+- Seuls les champs minimaux (nom employé/appareil, note bornée) sont renvoyés; aucune donnée élargie brute ni adresse courriel n’est exposée.
+- La documentation Clover confirme l’endpoint, les filtres `timestamp`, les expansions `employee,device` et le format User-Agent. [Endpoint](https://docs.clover.com/dev/reference/cashgetallcashevents) · [pagination](https://docs.clover.com/dev/docs/paginating-elements).
+- PR #17 est prête pour revue, non fusionnée et non déployée. La permission réellement accordée par marchand et la recette Clover restent à confirmer après le rétablissement DNS/Coolify.
 
 ## Fonctions
 
