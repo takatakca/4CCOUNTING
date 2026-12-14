@@ -14,7 +14,7 @@ const fmt = (c: number) => (c / 100).toFixed(2);
 export function findAnomalies(days: DayBook[], gift?: { summary: GiftSummary; seen: boolean }): Anomaly[] {
   const out: Anomaly[] = [];
   for (const d of days) {
-    if (!d.payments) continue;
+    if (!d.payments && !d.refundsCents) continue;
     if (d.estimatedTax) out.push({ kind: 'estimated_tax', date: d.date, severity: 'warn', valueCents: d.gstCents + d.qstCents, fr: 'Des paiements n’indiquent pas leurs taux de taxe : TPS/TVQ réparties par estimation (5 : 9,975). Vérifiez les taux dans Clover.', en: 'Some payments do not list their tax rates: GST/QST split by estimate (5 : 9.975). Check the rates in Clover.' });
     if (d.grossCents > 0 && d.refundsCents > d.grossCents * REFUND_SHARE) out.push({ kind: 'high_refunds', date: d.date, severity: 'warn', valueCents: d.refundsCents, fr: `Remboursements élevés : ${fmt(d.refundsCents)} $ pour ${fmt(d.grossCents)} $ de ventes brutes (plus de ${REFUND_SHARE * 100} %).`, en: `High refunds: $${fmt(d.refundsCents)} against $${fmt(d.grossCents)} gross (over ${REFUND_SHARE * 100}%).` });
     if (d.grossCents > 0 && d.gstCents + d.qstCents + d.otherTaxCents === 0) out.push({ kind: 'untaxed_sales', date: d.date, severity: 'warn', valueCents: d.grossCents, fr: 'Ventes sans aucune taxe perçue ce jour-là : normal pour des produits détaxés, sinon vérifiez la configuration des taxes.', en: 'Sales with no tax collected that day: fine for zero-rated goods, otherwise check the tax setup.' });
