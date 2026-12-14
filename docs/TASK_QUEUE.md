@@ -1,11 +1,11 @@
 # 4CCOUNTING — File des tâches
 
-**Mis à jour :** 2026-12-14 09:00 HNE — succession GPT-6.2 @ Chat. Ordre = priorité.
+**Mis à jour :** 2026-12-14 09:06 HNE — succession GPT-6.2 @ Chat. Ordre = priorité.
 
 ## Propriétaire / opérateur — priorité bloquante
 
 1. **DNS / Coolify** : identifier la ressource Coolify EXISTANTE qui pointe exactement vers `takatakca/4CCOUNTING`, confirmer branche `main`, port 3000, domaine et cible réelle. Ne pas créer de ressource ou de base en double, ne pas deviner l’IP. Rétablir ensuite le DNS `4ccounting.on2go.ca` avec la cible confirmée.
-   - Dernière preuve publique indépendante : run [49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255), relancé, observation 2026-12-14 08:59:43 HNE, tentative 2 : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS, aucun HTTP applicatif ni SHA.
+   - Dernière preuve publique indépendante : run [49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255), relancé, observation 2026-12-14 08:59:43 HNE, tentative 3 : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS, aucun HTTP applicatif ni SHA.
    - Contrôle local 08:48 HNE : `getent` et `curl` ne résolvent pas le domaine; `dns.google` et `cloudflare-dns.com` ne sont pas résolus non plus. Ce contrôle ne constitue pas une nouvelle preuve NXDOMAIN.
 2. **Après rétablissement DNS** : vérifier A/AAAA/CNAME chez deux résolveurs, TLS, puis `/api/health` → `ok: true`, `storageMode: postgres`, `missing: []`, identité `4ccounting`, SHA servi exactement égal au `main` effectivement déployé. Tester les 12 routes du vérificateur de livraison quand le script correspondant sera intégré à la livraison autorisée.
 3. **PostgreSQL / Coolify** : confirmer la base persistante existante, la sauvegarde et une restauration isolée. Vérifier la présence des variables requises sans afficher leurs valeurs; préserver `TOKEN_ENCRYPTION_KEY` et les données existantes.
@@ -18,7 +18,7 @@
 
 - **PR #9–#14** : six PR originales toujours ouvertes; leurs CI individuelles sont vertes. Les correctifs ne sont pas dans `main` tant qu’ils ne sont pas fusionnés.
 - **PR #16** : candidat cumulatif de validation uniquement, explicitement brouillon et non livrable. CI [49279665248](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665248) SUCCESS : 189/189 tests applicatifs, 14/14 tests du vérificateur et 50/50 contrôles serveur compilé/restauration synthétique; PostgreSQL 16.16, TypeScript et build. Ne pas fusionner ni déployer cette PR.
-- **PR #17** : journal Premium `cash_events` en lecture seule. dernier head testé `8ec9da451fd5cb65cb0537c73a19072ad6b6c25e` (documentation uniquement après le code `1d86a859`); CI [49303726879](https://github.com/takatakca/4CCOUNTING/actions/runs/49303726879) SUCCESS : 95/95 tests sur 9 fichiers, TypeScript, PostgreSQL 16.16 et build. Les événements hors période et les identifiants dupliqués sont refusés sans rapport partiel. PR prête pour revue, non fusionnée/non LIVE.
+- **PR #17** : journal Premium `cash_events` en lecture seule. Dernier commit code/test `41a6f08506144b376d690e4c735b5a10a8f3e27e`; CI [49304457323](https://github.com/takatakca/4CCOUNTING/actions/runs/49304457323) SUCCESS : 97/97 tests sur 9 fichiers (8 cash-events), TypeScript, PostgreSQL 16.16 et build. ID Clover string obligatoire (1–128 caractères), type non vide (≤40), événements hors période et doublons refusés sans rapport partiel. PR prête pour revue, non fusionnée/non LIVE.
 - **Main** : `ce8689e67e717af883539d998ef2253170d2a3a4`; aucun des correctifs #9–#17 n’est donc prouvé en production.
 - **Coûts ST4FF** : ST4FF n’émet aucun événement de main-d’œuvre (`main` du 2026-12-11). Proposition de contrat : `st4ff.labour_day` `{ merchantId, date, hours, costCents }` via Food Hub — décision et livraison côté ST4FF nécessaires.
 - **REW4RDS — rechargements** : `reloadCard` n’émet rien; 4CCOUNTING accepte déjà `rew4rd.card_reloaded` (même forme). Il faut un événement source côté REW4RDS.
