@@ -1,0 +1,112 @@
+name: Supervisor public probe (read-only)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  public-probe:
+    if: github.head_ref == 'draft/4ccounting-supervisor-cumulative-20261214' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: DNS and HTTPS observations (no credentials, no writes)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures as cf
+          import datetime, ipaddress, json, re, urllib.error, urllib.parse, urllib.request
+          from html.parser import HTMLParser
+
+          host = '4ccounting.on2go.ca'
+          origin = 'https://' + host
+          expected_sha = 'ce8689e67e717af883539d998ef2253170d2a3a4'
+          sha_re = re.compile(r'^[0-9a-f]{40}$')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def get(url, accept):
+              req = urllib.request.Request(url, headers={'Accept':accept, 'Cache-Control':'no-cache', 'User-Agent':'4CCOUNTING-public-release-probe/1'}, method='GET')
+              return opener.open(req, timeout=10)
+          def error_kind(e):
+              return type(e).__name__
+          def dns(provider, endpoint, rr):
+              out = {'provider':provider,'type':rr,'http':None,'dnsStatus':None,'answers':[]}
+              url = endpoint + '?' + urllib.parse.urlencode({'name':host,'type':rr})
+              try:
+                  with get(url,'application/dns-json') as r:
+                      out['http'] = r.status
+                      d = json.loads(r.read(65536))
+                      out['dnsStatus'] = d.get('Status') if type(d.get('Status')) is int else None
+                      for a in d.get('Answer',[]):
+                          typ, value = a.get('type'), a.get('data')
+                          if typ in (1,28) and isinstance(value,str):
+                              try: out['answers'].append({'type':typ,'data':str(ipaddress.ip_address(value))})
+                              except ValueError: pass
+                          elif typ == 5 and isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9.-]{1,253}',value):
+                              out['answers'].append({'type':typ,'data':value})
+              except urllib.error.HTTPError as e:
+                  out['http']=e.code
+                  out['error']='HTTPError'
+                  e.close()
+              except Exception as e: out['error']=error_kind(e)
+              return out
+          class TitleParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.active=False; self.parts=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='title': self.active=True
+              def handle_endtag(self,tag):
+                  if tag=='title': self.active=False
+              def handle_data(self,data):
+                  if self.active: self.parts.append(data)
+          paths = [
+              ('/api/health',200),('/',200),('/legal/confidentialite',200),
+              ('/legal/conditions',200),('/legal/privacy',200),('/legal/terms',200),
+              ('/legal/missing',404),('/api/reports',401),('/api/reports/csv',401),
+              ('/api/reports/journal',401),('/api/reconciliation/settlements',401),('/api/account/export',401)
+          ]
+          def http(path,expected):
+              out={'path':path,'expectedStatus':expected,'http':None,'pass':False}
+              try:
+                  with get(origin+path,'application/json' if path=='/api/health' else 'text/html') as r:
+                      out['http']=r.status
+                      if r.status!=expected: return out
+                      if path=='/api/health':
+                          h=json.loads(r.read(65536))
+                          if not isinstance(h,dict): return out
+                          sha=h.get('commit')
+                          out.update({'identityMatches':h.get('app')=='4ccounting' and h.get('cloverAppId')=='VQTZE8C31D8MW',
+                              'ok':h.get('ok') is True,'postgres':h.get('storageMode')=='postgres','storageOK':h.get('storage')=='ok',
+                              'missingCount':len(h['missing']) if isinstance(h.get('missing'),list) else None,
+                              'servedSha':sha if isinstance(sha,str) and sha_re.fullmatch(sha) else None,
+                              'suiteConnected':h.get('suite')=='connected'})
+                          out['pass']=all([out['identityMatches'],out['ok'],out['postgres'],out['storageOK'],out['missingCount']==0,
+                              out['servedSha']==expected_sha,out['suiteConnected']])
+                      elif expected==200:
+                          p=TitleParser();p.feed(r.read(262144).decode('utf-8',errors='replace'))
+                          title=''.join(p.parts).strip()
+                          out['titleMatches']='4ccounting' in title.lower()
+                          out['title']='4CCOUNTING by TAKATAK' if title=='4CCOUNTING by TAKATAK' else ('other title matching 4CCOUNTING' if out['titleMatches'] else 'unverified')
+                          out['pass']=out['titleMatches']
+                      else: out['pass']=True
+              except urllib.error.HTTPError as e:
+                  out['http']=e.code
+                  out['pass']=e.code==expected and expected in (401,404)
+                  e.close()
+              except Exception as e: out['error']=error_kind(e)
+              return out
+          start=datetime.datetime.now(datetime.timezone.utc).isoformat()
+          providers=[('Google','https://dns.google/resolve'),('Cloudflare','https://cloudflare-dns.com/dns-query')]
+          with cf.ThreadPoolExecutor(max_workers=6) as pool:
+              df=[pool.submit(dns,n,u,t) for n,u in providers for t in ('A','AAAA','CNAME')]
+              hf=[pool.submit(http,p,e) for p,e in paths]
+              ds=[f.result() for f in df];hs=[f.result() for f in hf]
+          print(json.dumps({'observedAtUTC':start,'host':host,'expectedMainSha':expected_sha,'dns':ds,'http':hs,
+              'publicPassed':sum(x['pass'] for x in hs),'publicTotal':len(hs),
+              'scope':'Public GET and public DNS only; no provider or merchant certification.'},ensure_ascii=True))
+          raise SystemExit(0 if all(x['pass'] for x in hs) else 1)
+          PY
