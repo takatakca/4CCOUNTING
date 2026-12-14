@@ -1,5 +1,8 @@
 // Read-only Clover cash drawer events. These are displayed separately from sales and accounting entries.
-import { cloverGet, cloverGetAll, mpath } from '../clover/api';
+import { mpath } from '../clover/api';
+import { cloverConfig } from '../clover/config';
+import { cloverFetch } from '../clover/http';
+import { accessToken } from '../clover/oauth';
 import { isDate, localDate, localDayRange } from '../core/time';
 
 export interface CashEvent {
@@ -17,7 +20,9 @@ export type CashEventsResult =
   | { ok: false; error: string };
 
 const MAX_EVENTS = 10_000;
+const PAGE_SIZE = 1000;
 const DAY_MS = 86_400_000;
+const USER_AGENT = '4CCOUNTING / 0.1.0 (Node.js; TAKATAK)';
 
 function strictDate(value: string): boolean {
   if (!isDate(value)) return false;
@@ -29,9 +34,48 @@ function shortText(value: unknown, max: number): string | null {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 }
 
+async function cashEventPage(
+  mid: string,
+  filters: string[],
+  offset: number,
+  limit: number,
+): Promise<{ ok: true; items: any[] } | { ok: false; error: string }> {
+  const qs = new URLSearchParams();
+  for (const filter of filters) qs.append('filter', filter);
+  qs.append('expand', 'employee,device');
+  qs.append('limit', String(limit));
+  qs.append('offset', String(offset));
+  const url = cloverConfig.apiBase + mpath(mid, '/cash_events') + '?' + qs.toString();
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await accessToken(mid, { force: attempt > 0 });
+    if (!token) return { ok: false, error: 'This merchant is not connected (open the app from Clover once).' };
+    let res: Response;
+    try {
+      res = await cloverFetch(url, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', 'User-Agent': USER_AGENT },
+      });
+    } catch {
+      return { ok: false, error: 'Clover network error while reading cash events.' };
+    }
+    if (res.status === 401 && attempt === 0) {
+      await res.body?.cancel().catch(() => undefined);
+      continue;
+    }
+    const text = await res.text();
+    let json: any = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+    if (!res.ok) return { ok: false, error: 'Clover HTTP ' + res.status + ' while reading cash events.' };
+    if (!json || !Array.isArray(json.elements)) return { ok: false, error: 'Clover returned an invalid cash event page.' };
+    return { ok: true, items: json.elements };
+  }
+  return { ok: false, error: 'Clover refused the token while reading cash events.' };
+}
+
 /**
  * Read Clover's cash event log for a Montréal calendar period.
- * Values remain raw, signed cents: no sales, tax, cash-drawer or journal totals are inferred here.
+ * Values remain signed integer cents: no sales, tax, cash-drawer or journal totals are inferred here.
  */
 export async function rangeCashEvents(mid: string, from: string, to: string, maxDays: number): Promise<CashEventsResult> {
   if (!strictDate(from) || !strictDate(to) || from > to) {
@@ -43,22 +87,26 @@ export async function rangeCashEvents(mid: string, from: string, to: string, max
 
   const start = localDayRange(from)[0];
   const end = localDayRange(to)[1];
-  const path = mpath(mid, '/cash_events');
-  const query = { filter: ['timestamp>=' + start, 'timestamp<' + end], expand: 'employee,device' };
-  const r = await cloverGetAll<any>(mid, path, query, MAX_EVENTS);
-  if (!r.ok) return { ok: false, error: r.error ?? 'Could not read Clover cash events.' };
+  const filters = ['timestamp>=' + start, 'timestamp<' + end];
+  const items: any[] = [];
+  for (let offset = 0; offset < MAX_EVENTS; offset += PAGE_SIZE) {
+    const page = await cashEventPage(mid, filters, offset, PAGE_SIZE);
+    if (!page.ok) return page;
+    items.push(...page.items);
+    if (page.items.length < PAGE_SIZE) break;
+  }
 
   // Detect a capped response instead of silently presenting the first 10,000 as complete.
   let truncated = false;
-  if (r.items.length === MAX_EVENTS) {
-    const probe = await cloverGet<{ elements?: unknown[] }>(mid, path, { ...query, limit: 1, offset: MAX_EVENTS });
-    if (!probe.ok) return { ok: false, error: probe.error ?? 'Could not verify whether the Clover cash event list is complete.' };
-    truncated = Array.isArray(probe.json?.elements) && probe.json.elements.length > 0;
+  if (items.length === MAX_EVENTS) {
+    const probe = await cashEventPage(mid, filters, MAX_EVENTS, 1);
+    if (!probe.ok) return { ok: false, error: 'Could not verify whether the Clover cash event list is complete.' };
+    truncated = probe.items.length > 0;
   }
 
   const events: CashEvent[] = [];
-  for (let i = 0; i < r.items.length; i++) {
-    const item = r.items[i];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     if (!item || typeof item.type !== 'string' || !Number.isSafeInteger(item.amountChange) || !Number.isSafeInteger(item.timestamp)) {
       return { ok: false, error: 'Clover returned an incomplete or unsafe cash event. No partial report was shown.' };
     }
