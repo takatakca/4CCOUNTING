@@ -23,7 +23,7 @@ sur PostgreSQL ; **l'app n'est pas encore en ligne** : `4ccounting.on2go.ca` n'e
 
 ## Candidat de code — 14 décembre 2026
 
-- Branche `feat/4ccounting-cash-events-read-20261214` : journal Premium des événements Clover `cash_events`, en lecture seule. Les montants signés et les horodatages sont affichés comme fournis; ils ne sont pas ajoutés aux ventes, aux taxes, au rapprochement ni au journal comptable.
+- Branche `feat/4ccounting-cash-events-read-20261214` : journal Premium des événements Clover `cash_events`, en lecture seule. Les montants signés (cents Clover, affichés en CAD) et les horodatages sont présentés sans agrégation; ils ne sont pas ajoutés aux ventes, aux taxes, au rapprochement ni au journal comptable. [Clover documente les montants monétaires de l'API en cents](https://docs.clover.com/dev/docs/managing-items-item-groups).
 - Source Clover : endpoint officiel `GET /v3/merchants/{mId}/cash_events`; la clé de webhook `CA` (cash adjustments) est associée à `Read merchant`. `config/app.config.json` indique déjà `Merchant R` et l'abonnement `CA`; aucune permission d'écriture ou modification de portail n'est demandée.
 - Pagination, limite explicite à 10 000 événements, validation fail-closed des montants/horodatages, filtrage sur les jours Montréal et sélection minimale des champs employés/appareils.
 - État : tests et CI en attente de la PR. Non fusionné, non déployé et non certifié LIVE. La permission effective par marchand et la recette Clover restent à vérifier après rétablissement DNS/Coolify.
