@@ -30,7 +30,7 @@
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
 Adresse cible : `https://4ccounting.on2go.ca`.
 
-> **2026-12-14 — LIVE NO-GO :** dernière sonde publique indépendante à 08:11:14 HNE : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS et aucun statut applicatif/SHA ([run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255)). Le contrôle local 08:48 HNE ne résout ni ce domaine ni les résolveurs externes et ne fournit donc pas de nouveau verdict.
+> **2026-12-14 — LIVE NO-GO :** sonde publique indépendante relancée à 08:59:43 HNE : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS et aucun statut applicatif/SHA ([run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255)). Le contrôle local 08:48 HNE ne résout ni ce domaine ni les résolveurs externes et ne fournit donc pas de nouveau verdict.
 
 Avant toute modification, identifier la ressource Coolify existante correspondant exactement à `takatakca/4CCOUNTING`, confirmer sa branche, son domaine et sa cible DNS. **Ne pas créer de ressource ou de base en double et ne jamais deviner l’adresse IP.**
 

@@ -1,11 +1,11 @@
 # 4CCOUNTING — Reprise pour le prochain agent
 
-**Mis à jour :** 2026-12-14 08:48 HNE — GPT-6.2 @ Chat.
+**Mis à jour :** 2026-12-14 09:00 HNE — GPT-6.2 @ Chat.
 
 1. Lire `AGENTS.md`, le haut de `WORKLOG.md`, [issue #15](https://github.com/takatakca/4CCOUNTING/issues/15), [PR #17](https://github.com/takatakca/4CCOUNTING/pull/17), [PR #16](https://github.com/takatakca/4CCOUNTING/pull/16), `docs/PROJECT_STATUS.md` et `docs/TASK_QUEUE.md`. Note Drive : « 4CCOUNTING — Suivi de finalisation… ».
 2. `main` reste `ce8689e67e717af883539d998ef2253170d2a3a4`. PR #9–#14 ont des CI individuelles vertes; PR #16 a validé cumulativement 189/189 tests + 14/14 vérificateur + 50/50 contrôles runtime/restauration synthétique, mais demeure un brouillon de validation uniquement (ne pas fusionner/déployer).
-3. PR #17 poursuit le journal Clover `cash_events` read-only. HEAD `bc6f6e8e6b7ff39196a7da41e67dd675deab76ef` (doc-only après code `1d86a859`), CI 49302743791 SUCCESS (95/95 tests, TypeScript, PostgreSQL 16.16, build). La plage Montréal et l’unicité des IDs sont vérifiées localement après pagination. Ne pas refaire ce travail; continuer la branche existante si nécessaire.
-4. LIVE reste NO-GO. La dernière sonde publique indépendante 08:11 HNE (run 49279665255) confirme NXDOMAIN A/AAAA/CNAME via Google et Cloudflare, 0/12 HTTPS. Le contrôle local 08:48 HNE ne peut résoudre ni le domaine ni les résolveurs; pas de nouveau verdict indépendant.
+3. PR #17 poursuit le journal Clover `cash_events` read-only. dernier head testé `a853e8505d4d8d59d86985a58ee54cb0a64b178e` (doc-only après code `1d86a859`), CI 49303159527 SUCCESS (95/95 tests, TypeScript, PostgreSQL 16.16, build). La plage Montréal et l’unicité des IDs sont vérifiées localement après pagination. Ne pas refaire ce travail; continuer la branche existante si nécessaire.
+4. LIVE reste NO-GO. La dernière sonde publique indépendante 08:59:43 HNE, tentative 2 du run 49279665255 confirme NXDOMAIN A/AAAA/CNAME via Google et Cloudflare, 0/12 HTTPS. Le contrôle local 08:48 HNE ne peut résoudre ni le domaine ni les résolveurs; pas de nouveau verdict indépendant.
 5. Coolify n’est pas accessible depuis le navigateur connecté dans ce contexte. L’opérateur doit identifier la ressource EXISTANTE qui correspond exactement à `takatakca/4CCOUNTING`, confirmer branche/domaine/cible et rétablir DNS. Ne pas créer de doublon, ne pas deviner l’adresse. Ensuite seulement : vérifier TLS, `/api/health`, SHA, PostgreSQL persistant/restauration, puis Clover et Food Hub.
 6. Avant chaque push : `npm run typecheck`, `npm test` (PostgreSQL lorsque configuré), `npm run build`. Ne jamais écrire sur `RNVTBYMCKXEJ1`, ne jamais publier de secrets, ne pas modifier le kit commun dans une seule app.
 7. Les décisions encore externes : contrat ST4FF, événement REW4RDS reload, règle multi-succursales, traitement fiscal des remboursements, plan comptable, App Market et recette sur marchand autorisé.
