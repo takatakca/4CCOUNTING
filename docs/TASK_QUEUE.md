@@ -1,11 +1,11 @@
 # 4CCOUNTING — File des tâches
 
-**Mis à jour :** 2026-12-11 — signé Taktak (Claude). Ordre = priorité.
+**Mis à jour :** 2026-12-14 08:11 HNE — succession GPT-6.2 @ Chat. Ordre = priorité.
 
 ## Matt (rien ne se fait sans lui)
 
 1. **Fusionner la PR #8** (elle fusionne #7 et #6).
-2. **DNS** : créer `4ccounting.on2go.ca` (A ou CNAME vers le serveur Coolify) — aujourd'hui NXDOMAIN.
+2. **DNS / Coolify** : identifier la ressource Coolify existante exacte et confirmer sa cible, puis corriger l'enregistrement A/CNAME de `4ccounting.on2go.ca` sans créer de doublon ni deviner l'adresse. Sonde fraîche 2026-12-14 08:11:14 HNE : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS (URLError). Preuve : [run 49279665255, tentative 2](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255).
 3. **Coolify** : app `takatakca/4CCOUNTING` (`main`) + PostgreSQL 16, variables de `DEPLOY.md` § 5.1, puis vérifier
    `/api/health` → `ok`, `storageMode: postgres`, `missing: []`, `commit` = SHA fusionné. Sauvegarde/restauration testées.
 4. **Clover** : statut de la soumission du 10 novembre (approbation à confirmer), URL du site, webhooks, plans
@@ -22,7 +22,7 @@
   `st4ff.labour_day` `{ merchantId, date, hours, costCents }` via Food Hub — à décider côté ST4FF.
 - **REW4RDS — rechargements** : `reloadCard` n'émet rien ; 4CCOUNTING accepte déjà `rew4rd.card_reloaded` (même forme).
 - **Multi-succursales consolidé** : il faut une règle « quels marchands Clover forment une entreprise » (Food Hub ou réglage) — décision Matt.
-- **Événements de caisse (Premium)** : documentation officielle confirmée — [GET /v3/merchants/{mId}/cash_events](https://docs.clover.com/dev/reference/cashgetallcashevents) expose `type`, `amountChange`, `timestamp`, `note`, `employee` et `device`; filtre `timestamp`, expansion `employee,device`. Clover documente les montants monétaires de l'API en cents ([référence](https://docs.clover.com/dev/docs/managing-items-item-groups)). La [clé webhook CA](https://docs.clover.com/dev/docs/webhooks) correspond aux ajustements de caisse et demande `Read merchant`; cette app demande déjà `Merchant R` et s'abonne à `CA` dans `config/app.config.json`. Candidat implémenté en lecture seule sur `feat/4ccounting-cash-events-read-20261214`, séparé des ventes et des écritures comptables; CI/PR à vérifier. La permission réellement accordée à chaque marchand et le résultat live restent à confirmer après rétablissement DNS/Coolify.
+- **Événements de caisse (Premium)** : documentation officielle confirmée — [GET /v3/merchants/{mId}/cash_events](https://docs.clover.com/dev/reference/cashgetallcashevents) expose `type`, `amountChange`, `timestamp`, `note`, `employee` et `device`; filtre `timestamp`, expansion `employee,device`. Clover documente les montants monétaires de l'API en cents ([référence](https://docs.clover.com/dev/docs/managing-items-item-groups)). La [clé webhook CA](https://docs.clover.com/dev/docs/webhooks) correspond aux ajustements de caisse et demande `Read merchant`; cette app demande déjà `Merchant R` et s'abonne à `CA`. Implémentation read-only sur la branche `feat/4ccounting-cash-events-read-20261214`, PR [#17](https://github.com/takatakca/4CCOUNTING/pull/17); aucune écriture Clover ni intégration au journal comptable. Head courant `a30287d9`, CI run `49293968308` encore en file; le head précédent `a8e1d076` a passé typecheck, 93 tests/9 fichiers et build (run `49292420172`). La permission réellement accordée par marchand reste à confirmer après rétablissement DNS/Coolify.
 
 ## Kit commun (9 apps à la fois — règle AGENTS.md)
 
