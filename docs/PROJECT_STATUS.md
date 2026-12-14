@@ -1,7 +1,7 @@
 # 4CCOUNTING — État du projet
 
-**Mis à jour :** 2026-12-14 08:11 HNE — succession GPT-6.2 @ Chat
-**Branche / PR :** `feat/4ccounting-cash-events-read-20261214` → [PR #17](https://github.com/takatakca/4CCOUNTING/pull/17) (draft, non fusionnée); PR #16 reste la validation cumulative précédente. `main` = `ce8689e67e717af883539d998ef2253170d2a3a4`. Fusion : Matt seulement.
+**Mis à jour :** 2026-12-14 08:21 HNE — succession GPT-6.2 @ Chat
+**Branche / PR :** `feat/4ccounting-cash-events-read-20261214` → [PR #17](https://github.com/takatakca/4CCOUNTING/pull/17) (ready for review, non fusionnée); PR #16 reste la validation cumulative précédente. `main` = `ce8689e67e717af883539d998ef2253170d2a3a4`. Fusion : Matt seulement.
 
 ## En une phrase
 
@@ -26,7 +26,7 @@ sur PostgreSQL ; **l'app n'est pas encore en ligne** : `4ccounting.on2go.ca` n'e
 - Branche `feat/4ccounting-cash-events-read-20261214` : journal Premium des événements Clover `cash_events`, en lecture seule. Les montants signés (cents Clover, affichés en CAD) et les horodatages sont présentés sans agrégation; ils ne sont pas ajoutés aux ventes, aux taxes, au rapprochement ni au journal comptable. [Clover documente les montants monétaires de l'API en cents](https://docs.clover.com/dev/docs/managing-items-item-groups).
 - Source Clover : endpoint officiel `GET /v3/merchants/{mId}/cash_events`; la clé de webhook `CA` (cash adjustments) est associée à `Read merchant`. `config/app.config.json` indique déjà `Merchant R` et l'abonnement `CA`; aucune permission d'écriture ou modification de portail n'est demandée.
 - Pagination, limite explicite à 10 000 événements, validation fail-closed des montants/horodatages, filtrage sur les jours Montréal et sélection minimale des champs employés/appareils.
-- PR [#17](https://github.com/takatakca/4CCOUNTING/pull/17), draft, non fusionnée. La CI de la tête courante de la PR #17 reste à vérifier dans les checks de la PR. Le head antérieur `a8e1d076` a passé typecheck, 93 tests/9 fichiers (dont 4 cash-events) et build, run `49292420172`; la modification finale ajoute le User-Agent Clover requis et son assertion de test, donc attend encore la CI finale. Non déployé et non certifié LIVE. Sonde fraîche à 08:11 HNE : Google/Cloudflare NXDOMAIN, 0/12 HTTPS. L'opérateur autorisé doit rétablir DNS/Coolify; permission effective par marchand et recette Clover restent à vérifier ensuite.
+- PR [#17](https://github.com/takatakca/4CCOUNTING/pull/17), draft, non fusionnée. La tête `acb34bbb72d56e1415ea12d90e0f395ac66413a0` a passé la CI run `49295324139` : npm ci, typecheck, 93 tests/9 fichiers (dont 4 cash-events), build Next.js; toutes les étapes sont SUCCESS. PR #17 prête pour revue, non fusionnée.  Non déployé et non certifié LIVE. Sonde fraîche à 08:11 HNE : Google/Cloudflare NXDOMAIN, 0/12 HTTPS. L'opérateur autorisé doit rétablir DNS/Coolify; permission effective par marchand et recette Clover restent à vérifier ensuite.
 
 ## Fonctions
 
