@@ -1,6 +1,6 @@
 # DEPLOY — 4CCOUNTING by TAKATAK (`VQTZE8C31D8MW`)
 
-État de reprise du 14 décembre 2026. `main` reste au SHA `ce8689e6`; PR #9–#17 non fusionnées. La note du 30 octobre confirmait cinq permissions de lecture et trois paliers CAD. Le reçu individuel de Clover du 10 novembre 2026 à 01 h 07 (Montréal) confirme la soumission de 4CCOUNTING. Vérifier la décision courante au portail avant toute action. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
+État de reprise du 14 décembre 2026 à 09:06 HNE. `main` reste au SHA `ce8689e6`; PR #9–#17 non fusionnées. La note du 30 octobre confirmait cinq permissions de lecture et trois paliers CAD. Le reçu individuel de Clover du 10 novembre 2026 à 01 h 07 (Montréal) confirme la soumission de 4CCOUNTING. Vérifier la décision courante au portail avant toute action. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
 
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
@@ -30,7 +30,7 @@
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
 Adresse cible : `https://4ccounting.on2go.ca`.
 
-> **2026-12-14 — LIVE NO-GO :** sonde publique indépendante relancée à 08:59:43 HNE : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS et aucun statut applicatif/SHA ([run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255)). Le contrôle local 08:48 HNE ne résout ni ce domaine ni les résolveurs externes et ne fournit donc pas de nouveau verdict.
+> **2026-12-14 — LIVE NO-GO :** sonde publique indépendante relancée à 08:59:43 HNE (tentative 3) : Google et Cloudflare HTTP 200, status 3 NXDOMAIN pour A/AAAA/CNAME; 0/12 HTTPS et aucun statut applicatif/SHA ([run 49279665255](https://github.com/takatakca/4CCOUNTING/actions/runs/49279665255)). Le contrôle local 08:48 HNE ne résout ni ce domaine ni les résolveurs externes et ne fournit donc pas de nouveau verdict.
 
 Avant toute modification, identifier la ressource Coolify existante correspondant exactement à `takatakca/4CCOUNTING`, confirmer sa branche, son domaine et sa cible DNS. **Ne pas créer de ressource ou de base en double et ne jamais deviner l’adresse IP.**
 
