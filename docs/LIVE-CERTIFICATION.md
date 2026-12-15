@@ -44,3 +44,36 @@ Verdict : CI technique réussie sur le candidat, production NO-GO.
 **Blocage exact :** accès Coolify connecté indisponible ; l'opérateur autorisé doit identifier la ressource existante exacte de 4CCOUNTING, confirmer sa cible et rétablir `4ccounting.on2go.ca`. Aucun DNS deviné, aucune fusion ou livraison. Main `ce8689e6` inchangé lors du contrôle. PostgreSQL production/restauration, Clover, Suite et recette marchande demeurent non prouvés.
 
 Verdict : runtime compilé et restauration synthétique validés ; LIVE NO-GO.
+
+## 15 décembre 2026 — dossier de revue des sept PR
+
+La production reste inaccessible. La [sonde de 02 h 24 HNE](https://github.com/takatakca/4CCOUNTING/actions/runs/49487626034/job/152346139684) confirme six réponses NXDOMAIN et aucune réponse HTTP sur les 12 routes. La cible Coolify reste à identifier.
+
+### Comparaison des branches
+
+Base commune `ce8689e67e717af883539d998ef2253170d2a3a4`. Ordre proposé pour la revue par Matt, en conservant chaque changement de code et chaque test.
+
+| PR | Tête contrôlée | Objet |
+|---|---|---|
+| #9 | 0a6735f1 | Remboursements et exactitude des montants et exports |
+| #10 | 40c95126 | Totaux de période |
+| #11 | 3f7dc869 | Relevés CSV |
+| #12 | 1548019b | Remboursements uniques |
+| #13 | 7dc9e9ea | Événements Suite |
+| #14 | 7f5df710 | Vérificateur public |
+| #17 | 07b8ed34 | Journal de caisse |
+
+La combinaison locale à trois voies des 23 fichiers de code, de vérification et de tests des sept PR reproduit leur contenu dans le candidat #16 `cdd278f8`. Les fichiers partagés sont books.ts, giftcards.ts, settlements.ts et index.ts dans lib/domain. Le contrôle additionnel du serveur compilé et de la restauration, son étape CI et la sonde DNS restent propres au brouillon. Ne pas fusionner ou déployer #16.
+
+Pour les conflits de documentation, les versions de WORKLOG.md et docs/TASK_QUEUE.md du présent brouillon servent de référence pour ces têtes uniquement. Le journal conserve toutes les entrées des sept branches. La file de tâches reprend la recette des remboursements de #9 et les exigences de caisse de #17. Conserver toute entrée ultérieure et revérifier les écarts avant de résoudre les conflits sur une branche autorisée.
+
+### Preuve isolée
+
+[CI 49487626008](https://github.com/takatakca/4CCOUNTING/actions/runs/49487626008/job/152346139532) sur l’arbre `ea9f918cefc652417fcf437d054552eeb43030f9`. TypeScript, 209 tests applicatifs, 14 tests du vérificateur, build et 50 contrôles du serveur et de la restauration réussis. PostgreSQL 16.16, 15 documents fictifs, 5 clés. Empreinte SHA-256 identique avant et après restauration `6f57b537e5a6538808a6ff641f5b65c9e654515311a93ee47b85dc2d667185ce`. 17 lectures du simulateur local et aucun appel fournisseur externe.
+
+### Livraison et retour arrière sous autorisation
+
+1. L’opérateur confirme dans Coolify le dépôt exact, la branche main, le port 3000, le domaine et la cible existante. Conserver en privé l’état DNS antérieur, l’identifiant du déploiement, l’image stable et le SHA actuellement exploité, s’ils existent. Ne pas supposer qu’une version stable est disponible.
+2. Avant livraison, confirmer la persistance de PostgreSQL, une sauvegarde et une restauration isolée de production. Préserver les clés existantes. Si aucune image de retour ou sauvegarde utilisable n’est identifiée, suspendre la livraison.
+3. Après autorisation et correction DNS, vérifier les deux résolveurs et le certificat TLS. Rapprocher le SHA de main, l’image construite, SOURCE_COMMIT et le champ commit de /api/health. Valider le stockage postgres, la configuration et les 12 GET ci-dessus. Compléter la recette Clover et Food Hub selon TASK_QUEUE.md.
+4. En cas d’écart, suspendre la recette. Sous autorisation, rétablir l’image stable identifiée sur la même ressource et annuler seulement le changement DNS concerné si nécessaire. Refaire les contrôles avec le SHA de retour. Aucune restauration automatique par-dessus les données actives.
