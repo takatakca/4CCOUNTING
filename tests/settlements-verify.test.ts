@@ -6,7 +6,7 @@ import { MID, connect, fakeClover } from './helpers';
 const HEADER = 'settlement_id,settled_at,currency,gross_cents,fees_cents,refunds_cents,adjustments_cents,net_cents,payment_ids';
 const payments: Record<string, any> = {
   P1: { id: 'P1', result: 'SUCCESS', amount: 5000, tipAmount: 700, refunds: { elements: [] } },
-  P2: { id: 'P2', result: 'SUCCESS', amount: 3000, refunds: { elements: [{ amount: 1000 }] } },
+  P2: { id: 'P2', result: 'SUCCESS', amount: 3000, refunds: { elements: [{ amount: 1000 }, { amount: 345, tipAmount: 5, voided: true }] } },
   P3: { id: 'P3', result: 'FAIL', amount: 2000 },
 };
 let calls: ReturnType<typeof fakeClover>;

@@ -5,6 +5,7 @@
 // The accounts are SUGGESTED names: the merchant's accountant maps each key to their own chart of accounts before any
 // real import. Platform sales (Food Hub) are not in these entries: the platforms collect and pay them.
 import type { DayBook, TenderClass } from './books';
+import { decimalCents, requireCents } from './report-cents';
 
 export type AccountKey = 'CARD_RECEIVABLE' | 'CASH' | 'GIFT_CARD_LIABILITY' | 'OTHER_TENDERS' | 'SALES' | 'GST_PAYABLE' | 'QST_PAYABLE' | 'OTHER_TAX_PAYABLE' | 'TIPS_PAYABLE';
 export const ACCOUNTS: Record<AccountKey, { fr: string; en: string }> = {
@@ -38,14 +39,14 @@ export function journal(days: DayBook[]): JournalLine[] {
 
 /** Debits − credits per entry; every value is 0 when the books are consistent. */
 export function imbalance(lines: JournalLine[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const l of lines) out[l.entryId] = (out[l.entryId] ?? 0) + l.debitCents - l.creditCents;
-  return out;
+  const out = new Map<string, bigint>();
+  for (const l of lines) out.set(l.entryId, (out.get(l.entryId) ?? 0n) + BigInt(requireCents(l.debitCents)) - BigInt(requireCents(l.creditCents)));
+  return Object.fromEntries([...out].map(([key, value]) => [key, requireCents(Number(value))]));
 }
 
-const cad = (c: number) => (c / 100).toFixed(2);
+const cad = decimalCents;
 export function journalCsv(lines: JournalLine[], lang: 'fr' | 'en'): string {
-  const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const esc = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const head = ['entry_id', 'date', 'account_key', 'account_name', 'description', 'debit', 'credit'];
   const rows = lines.map((l) => [l.entryId, l.date, l.account, ACCOUNTS[l.account][lang], lang === 'en' ? `Clover sales ${l.date} (4CCOUNTING)` : `Ventes Clover du ${l.date} (4CCOUNTING)`, l.debitCents ? cad(l.debitCents) : '', l.creditCents ? cad(l.creditCents) : '']);
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n') + '\n';
