@@ -9,6 +9,7 @@
 import { cloverGet, mpath } from '../clover/api';
 import { getStore } from '../core/store';
 import { isDate, localDate, localDayRange } from '../core/time';
+import { decimalCents, optionalCents, requireCents, roundRatio, sumCents } from './report-cents';
 
 export interface DayBook {
   date: string; payments: number; grossCents: number; netSalesCents: number; gstCents: number; qstCents: number; otherTaxCents: number; tipCents: number; refundsCents: number;
@@ -34,41 +35,72 @@ export function tenderClass(p: any): TenderClass {
 const isGst = (name: string) => /\b(tps|gst|hst)\b/i.test(name) || /f[ée]d[ée]ral/i.test(name);
 const isQst = (name: string) => /\b(tvq|qst)\b/i.test(name) || /qu[ée]bec/i.test(name);
 
-/** Split one payment's tax between GST, QST and other, by the payment's own tax rates. */
-export function splitTax(taxCents: number, rates: Array<{ name?: string; rate?: number }> | null | undefined): { gst: number; qst: number; other: number; estimated: boolean } {
-  const list = (rates ?? []).filter((r) => Number(r.rate) > 0);
+/** Split one payment's tax by its own rates; keep the established rounding/bucket policy. */
+export function splitTax(taxCents: number, rates: unknown): { gst: number; qst: number; other: number; estimated: boolean } {
+  requireCents(taxCents);
+  if (rates != null && !Array.isArray(rates)) throw new RangeError('Invalid Clover tax rates.');
+  const list: Array<{ name: string; rate: bigint }> = [];
+  for (const r of rates ?? []) {
+    if (r == null || typeof r !== 'object' || !Number.isSafeInteger(r.rate) || r.rate < 0 ||
+        (r.name != null && typeof r.name !== 'string')) throw new RangeError('Invalid Clover tax rate.');
+    if (r.rate > 0) list.push({ name: r.name ?? '', rate: BigInt(r.rate) });
+  }
   if (!taxCents) return { gst: 0, qst: 0, other: 0, estimated: false };
-  if (!list.length) { const gst = Math.round((taxCents * 5) / 14.975); return { gst, qst: taxCents - gst, other: 0, estimated: true }; }
-  const total = list.reduce((s, r) => s + Number(r.rate), 0);
+  // 5 : 9.975 = 200 : 399, preserving the existing estimated split without float error.
+  if (!list.length) {
+    const gst = roundRatio(BigInt(taxCents) * 200n, 599n);
+    return { gst, qst: sumCents(taxCents, -gst), other: 0, estimated: true };
+  }
+  const total = list.reduce((s, r) => s + r.rate, 0n);
   let gst = 0; let qst = 0; let other = 0;
   for (const r of list) {
-    const part = Math.round((taxCents * Number(r.rate)) / total);
-    const name = String(r.name ?? '');
-    if (isGst(name)) gst += part; else if (isQst(name)) qst += part; else other += part;
+    const part = roundRatio(BigInt(taxCents) * r.rate, total);
+    if (isGst(r.name)) gst = sumCents(gst, part);
+    else if (isQst(r.name)) qst = sumCents(qst, part);
+    else other = sumCents(other, part);
   }
-  const diff = taxCents - gst - qst - other; // rounding stays in the largest bucket
-  if (qst >= gst && qst >= other) qst += diff; else if (gst >= other) gst += diff; else other += diff;
+  const diff = sumCents(taxCents, -gst, -qst, -other); // rounding stays in the largest bucket
+  if (qst >= gst && qst >= other) qst = sumCents(qst, diff);
+  else if (gst >= other) gst = sumCents(gst, diff);
+  else other = sumCents(other, diff);
   return { gst, qst, other, estimated: false };
 }
 
 export function bookDay(date: string, payments: any[], start = -Infinity, end = Infinity): DayBook {
-  const b: DayBook = { date, payments: 0, grossCents: 0, netSalesCents: 0, gstCents: 0, qstCents: 0, otherTaxCents: 0, tipCents: 0, refundsCents: 0, estimatedTax: false, byTender: {}, received: { card: 0, cash: 0, gift: 0, other: 0 } };
+  const b: DayBook = { date, payments: 0, grossCents: 0, netSalesCents: 0, gstCents: 0, qstCents: 0, otherTaxCents: 0, tipCents: 0, refundsCents: 0, estimatedTax: false, byTender: Object.create(null), received: { card: 0, cash: 0, gift: 0, other: 0 } };
   let tax = 0;
   for (const p of payments) {
     if (p.result && p.result !== 'SUCCESS') continue;
-    const amount = Number(p.amount) || 0; const t = Number(p.taxAmount) || 0; const tip = Number(p.tipAmount) || 0;
-    b.payments++; b.grossCents += amount; b.tipCents += tip; tax += t;
-    const s = splitTax(t, p.taxRates?.elements ?? p.taxRates);
-    b.gstCents += s.gst; b.qstCents += s.qst; b.otherTaxCents += s.other; b.estimatedTax ||= s.estimated;
+    const amount = requireCents(p.amount);
+    const t = optionalCents(p.taxAmount);
+    const tip = optionalCents(p.tipAmount);
+    const suppliedCashback = optionalCents(p.cashbackAmount);
+    const rates = p.taxRates == null || Array.isArray(p.taxRates) ? p.taxRates : p.taxRates.elements;
+    if (p.taxRates != null && !Array.isArray(rates)) throw new RangeError('Invalid Clover tax rate expansion.');
+    const s = splitTax(t, rates);
+    b.payments++;
+    b.grossCents = sumCents(b.grossCents, amount);
+    b.tipCents = sumCents(b.tipCents, tip);
+    tax = sumCents(tax, t);
+    b.gstCents = sumCents(b.gstCents, s.gst);
+    b.qstCents = sumCents(b.qstCents, s.qst);
+    b.otherTaxCents = sumCents(b.otherTaxCents, s.other);
+    b.estimatedTax ||= s.estimated;
     const label = String(p.tender?.label ?? 'Autre');
-    b.byTender[label] = (b.byTender[label] ?? 0) + amount;
-    const refunded = ((p.refunds?.elements ?? []) as any[]).filter((r) => { const at = Number(r.createdTime); return !r.voided && (!Number.isFinite(at) || (at >= start && at < end)); }).reduce((x, r) => x + (Number(r.amount) || 0), 0);
-    b.refundsCents += refunded;
-    const cls = tenderClass(p); const cashback = cls === 'card' ? Number(p.cashbackAmount) || 0 : 0;
-    b.received[cls] += amount + tip + cashback - refunded;
-    b.received.cash -= cashback; // debit cash-back: charged on the card, handed out from the drawer
+    b.byTender[label] = sumCents(b.byTender[label] ?? 0, amount);
+    let refunded = 0;
+    for (const r of (p.refunds?.elements ?? [])) {
+      const at = Number(r.createdTime);
+      if (r.voided || (Number.isFinite(at) && (at < start || at >= end))) continue;
+      refunded = sumCents(refunded, requireCents(r.amount));
+    }
+    b.refundsCents = sumCents(b.refundsCents, refunded);
+    const cls = tenderClass(p);
+    const cashback = cls === 'card' ? suppliedCashback : 0;
+    b.received[cls] = sumCents(b.received[cls], amount, tip, cashback, -refunded);
+    b.received.cash = sumCents(b.received.cash, -cashback); // debit cash-back: charged on the card, handed out from the drawer
   }
-  b.netSalesCents = b.grossCents - tax - b.refundsCents;
+  b.netSalesCents = sumCents(b.grossCents, -tax, -b.refundsCents);
   return b;
 }
 
@@ -106,7 +138,9 @@ export async function dayBook(mid: string, date: string): Promise<{ ok: true; bo
   // Never count the payment expansion a second time.
   const refunds = await readDay(mid, 'refunds', start, end);
   if (!refunds.ok) return refunds;
-  const book = bookDay(date, payments.items.map(p => ({ ...p, refunds: undefined })));
+  let book: DayBook;
+  try { book = bookDay(date, payments.items.map(p => ({ ...p, refunds: undefined }))); }
+  catch { return { ok: false, error: 'Invalid or unsafe Clover payment amounts or tax rates.' }; }
   const seen = new Map<string, string>();
   for (const r of refunds.items) {
     if (typeof r?.id !== 'string' || !r.id.trim() || !Number.isSafeInteger(r.createdTime) || r.createdTime < 0 ||
@@ -123,9 +157,11 @@ export async function dayBook(mid: string, date: string): Promise<{ ok: true; bo
     }
     seen.set(r.id, signature);
     if (r.voided) continue;
-    book.received[tender] -= r.amount;
-    book.refundsCents += r.amount;
-    book.netSalesCents -= r.amount;
+    try {
+      book.received[tender] = sumCents(book.received[tender], -r.amount);
+      book.refundsCents = sumCents(book.refundsCents, r.amount);
+      book.netSalesCents = sumCents(book.netSalesCents, -r.amount);
+    } catch { return { ok: false, error: 'Unsafe Clover refund totals.' }; }
   }
   return { ok: true, book };
 }
@@ -144,20 +180,30 @@ export async function rangeBooks(mid: string, from: string, to: string, maxDays:
   if (!dates.length) return { ok: false, error: `At most ${maxDays} days per report on this plan.` };
   if (to > localDate()) return { ok: false, error: 'The report cannot go past today.' };
   const days: DayBook[] = [];
+  const fields = ['payments', 'grossCents', 'netSalesCents', 'gstCents', 'qstCents', 'otherTaxCents', 'tipCents', 'refundsCents'] as const;
+  const totals = new Map<string, number>();
+  const received = new Map<string, number>();
+  const byTender = new Map<string, number>();
+  const add = (map: Map<string, number>, key: string, cents: number) => map.set(key, sumCents(map.get(key) ?? 0, cents));
   for (const d of dates) {
     const r = await dayBook(mid, d);
     if (!r.ok) return r;
+    try {
+      for (const key of fields) add(totals, key, r.book[key]);
+      for (const [key, cents] of Object.entries(r.book.received)) add(received, key, cents);
+      for (const [key, cents] of Object.entries(r.book.byTender)) add(byTender, key, cents);
+    } catch { return { ok: false, error: 'Unsafe Clover period totals.' }; }
     days.push(r.book);
   }
   return { ok: true, days };
 }
 
-const cad = (c: number) => (c / 100).toFixed(2);
+const cad = decimalCents;
 export function booksCsv(days: DayBook[]): string {
   const tenders = [...new Set(days.flatMap((d) => Object.keys(d.byTender)))].sort();
   const head = ['date', 'payments', 'gross', 'net_sales', 'gst_tps', 'qst_tvq', 'other_tax', 'tips', 'refunds', 'tax_estimated', ...tenders.map((t) => `tender:${t}`)];
-  const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const rows = days.map((d) => [d.date, String(d.payments), cad(d.grossCents), cad(d.netSalesCents), cad(d.gstCents), cad(d.qstCents), cad(d.otherTaxCents), cad(d.tipCents), cad(d.refundsCents), d.estimatedTax ? 'yes' : 'no', ...tenders.map((t) => cad(d.byTender[t] ?? 0))]);
+  const esc = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const rows = days.map((d) => [d.date, String(d.payments), cad(d.grossCents), cad(d.netSalesCents), cad(d.gstCents), cad(d.qstCents), cad(d.otherTaxCents), cad(d.tipCents), cad(d.refundsCents), d.estimatedTax ? 'yes' : 'no', ...tenders.map((t) => cad(Object.hasOwn(d.byTender, t) ? d.byTender[t] : 0))]);
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n') + '\n';
 }
 
