@@ -23,6 +23,7 @@ export const sections: AppSection[] = [
   { slug: 'days', parent: 'books', fr: 'Journal des ventes', en: 'Sales journal', icon: 'list', view: 'books.view', hintFr: 'Une ligne par jour, pour la période de votre choix.', hintEn: 'One line per day, for the period you choose.' },
   { slug: 'taxes', parent: 'books', fr: 'TPS et TVQ', en: 'GST and QST', icon: 'tax', view: 'books.view', hintFr: 'Taxes perçues par mois, prêtes pour vos remises.', hintEn: 'Taxes collected per month, ready for your remittances.' },
   { slug: 'platforms', parent: 'books', fr: 'Plateformes', en: 'Platforms', icon: 'truck', view: 'books.view', hintFr: 'Uber Eats, DoorDash, Skip… reçus de Food Hub, à part de Clover.', hintEn: 'Uber Eats, DoorDash, Skip… from Food Hub, apart from Clover.' },
+  { slug: 'cash-events', parent: 'books', fr: 'Événements de caisse', en: 'Cash events', icon: 'bank', tier: 'premium', view: 'books.view', hintFr: 'Journal Clover en lecture seule : ajouts, retraits, ouvertures et ajustements.', hintEn: 'Read-only Clover log: loads, unloads, drawer opens and adjustments.' },
   { slug: 'settlements', parent: 'books', fr: 'Rapprochement des versements', en: 'Settlement reconciliation', icon: 'bank', tier: 'premium', view: 'reconciliation.view', hintFr: 'Importez les relevés et rapprochez chaque versement aux paiements Clover.', hintEn: 'Import settlement statements and match each payout to Clover payments.' },
   { slug: 'giftcards', parent: 'books', fr: 'Cartes-cadeaux REW4RDS', en: 'REW4RDS gift cards', icon: 'gift', tier: 'premium', view: 'books.view', hintFr: 'Cartes vendues, rechargées et échangées : ce que vous devez aux détenteurs.', hintEn: 'Cards sold, reloaded and redeemed: what you owe cardholders.' },
   { slug: 'journal', parent: 'books', fr: 'Écritures de journal', en: 'Journal entries', icon: 'archive', tier: 'vip', view: 'journal.export', hintFr: 'Une écriture équilibrée par jour, prête à importer dans votre logiciel comptable.', hintEn: 'One balanced entry per day, ready to import into your accounting software.' },
@@ -53,6 +54,7 @@ export const tierFeatures: TierFeatures = {
   premium: [
     ['Rapprochement des versements Clover par relevé et identifiants de paiement', 'Clover settlement reconciliation by statement and payment IDs'],
     ['Passif cartes-cadeaux REW4RDS : vendues, rechargées, échangées, écart avec la caisse', 'REW4RDS gift-card liability: sold, reloaded, redeemed, gap with the register'],
+    ['Journal des événements de caisse Clover en lecture seule, distinct des livres et du rapprochement', 'Read-only Clover cash event log, separate from sales books and settlement reconciliation'],
     ['Bientôt : coûts de main-d’œuvre ST4FF', 'Coming: ST4FF labour costs'],
   ],
   vip: [
