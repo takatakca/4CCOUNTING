@@ -110,3 +110,93 @@ describe('Clover cash events', () => {
     expect(calls.filter((c) => c.path.endsWith('/cash_events'))).toHaveLength(0);
   });
 });
+
+describe('Cash event page integrity', () => {
+  const date = '2026-10-27';
+  const row = (i: number) => ({
+    id: 'cash-' + i, type: 'LOAD', amountChange: i,
+    timestamp: Date.parse('2026-10-27T17:00:00Z') + i,
+  });
+  const report = () => rangeCashEvents(MID, date, date, 31);
+
+  it('refuses a partial HTTP response even when the body looks complete', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ elements: [row(0)] }, { status: 206 }));
+    expect(await report()).toMatchObject({ ok: false });
+  });
+
+  it('rejects any page larger than the requested limit', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ elements: Array.from({ length: 1001 }, (_, i) => row(i)) }));
+    expect(await report()).toMatchObject({ ok: false });
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/cash_events'))).toHaveLength(1);
+  });
+
+  it('returns a controlled error when the second page stream is interrupted', async () => {
+    const broken = new Response(new ReadableStream({ start(c) { c.error(new Error('interrupted')); } }));
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ elements: Array.from({ length: 1000 }, (_, i) => row(i)) }))
+      .mockResolvedValueOnce(broken);
+    const result = await report();
+    expect(result).toMatchObject({ ok: false });
+    expect(result).not.toHaveProperty('events');
+  });
+
+  it.each([10000, 10001])('distinguishes a complete list from a capped list (%i rows)', async count => {
+    events = Array.from({ length: count }, (_, i) => row(i));
+    const result = await report();
+    if (!result.ok) throw new Error(result.error);
+    expect(result.events).toHaveLength(10000);
+    expect(result.truncated).toBe(count > 10000);
+    const pages = calls.filter(c => c.path.endsWith('/cash_events'));
+    expect(pages).toHaveLength(11);
+    expect(pages[10].search).toContain('limit=1&offset=10000');
+  });
+
+  it('rejects years Date.UTC would silently map into the 1900s', async () => {
+    expect(await rangeCashEvents(MID, '0099-01-01', '0099-01-01', 31)).toMatchObject({ ok: false });
+    expect(calls.some(c => c.path.endsWith('/cash_events'))).toBe(false);
+  });
+
+  it.each([
+    ['2025-03-09', '2025-03-09T05:00:00Z', '2025-03-10T04:00:00Z'],
+    ['2025-11-02', '2025-11-02T04:00:00Z', '2025-11-03T05:00:00Z'],
+  ])('uses exact Montréal boundaries on %s', async (day, start, end) => {
+    events = [{ ...row(0), timestamp: Date.parse(start) }, { ...row(1), timestamp: Date.parse(end) - 1 }];
+    expect(await rangeCashEvents(MID, day, day, 1)).toMatchObject({ ok: true, events });
+    events = [{ ...row(2), timestamp: Date.parse(end) }];
+    expect(await rangeCashEvents(MID, day, day, 1)).toMatchObject({ ok: false });
+  });
+});
+
+describe('Cash events screen', () => {
+  async function screen(from: string, to: string) {
+    const { Panel } = await import('@/components/Panel');
+    const { renderToReadableStream } = await import('react-dom/server');
+    const ctx = { lang: 'fr', tier: 'premium', merchantId: MID, merchant: null, policy: null,
+      session: null, role: 'manager', person: null, roleVerified: true, can: () => true } as const;
+    const panel = await Panel({ ctx, section: 'cash-events', query: { from, to } });
+    return new Response(await renderToReadableStream(panel)).text();
+  }
+
+  it.each(['2026-10-28', 'bad-date'])('does not silently substitute a different date range (%s)', async from => {
+    const html = await screen(from, '2026-10-27');
+    expect(calls.some(c => c.path.endsWith('/cash_events'))).toBe(false);
+    expect(html).toContain('Vérifiez la période');
+  });
+
+  it('displays exact cents for large adjustments', async () => {
+    events = [{ id: 'large', type: 'ADJUSTMENT', timestamp: Date.parse('2026-10-27T17:00:00Z'),
+      amountChange: -Number.MAX_SAFE_INTEGER }];
+    const html = await screen('2026-10-27', '2026-10-27');
+    expect(html.replace(/\s/g, '').includes('-90071992547409,91')).toBe(true);
+  });
+
+  it('warns above a capped list', { timeout: 20000 }, async () => {
+    events = Array.from({ length: 10001 }, (_, i) => ({
+      id: 'evt-' + i, type: 'ADJUSTMENT', timestamp: Date.parse('2026-10-27T17:00:00Z') + i,
+      amountChange: 1,
+    }));
+    const html = await screen('2026-10-27', '2026-10-27');
+    expect(html.indexOf('Plus de 10 000')).toBeGreaterThan(-1);
+    expect(html.indexOf('Plus de 10 000')).toBeLessThan(html.indexOf('<table'));
+  });
+});

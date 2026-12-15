@@ -25,7 +25,8 @@ const DAY_MS = 86_400_000;
 const USER_AGENT = '4CCOUNTING / 0.1.0 (Node.js; TAKATAK)';
 
 function strictDate(value: string): boolean {
-  if (!isDate(value)) return false;
+  // The shared localDayRange uses Date.UTC, which maps 00–99 to 1900–1999.
+  if (!isDate(value) || value.startsWith('00')) return false;
   const d = new Date(value + 'T00:00:00.000Z');
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
@@ -63,11 +64,15 @@ async function cashEventPage(
       await res.body?.cancel().catch(() => undefined);
       continue;
     }
-    const text = await res.text();
-    let json: any = null;
-    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-    if (!res.ok) return { ok: false, error: 'Clover HTTP ' + res.status + ' while reading cash events.' };
-    if (!json || !Array.isArray(json.elements)) return { ok: false, error: 'Clover returned an invalid cash event page.' };
+    // A 206 with a valid JSON envelope is still only a partial response.
+    if (res.status !== 200) {
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, error: 'Clover HTTP ' + res.status + ' while reading cash events.' };
+    }
+    const json = await res.json().catch(() => null);
+    if (!Array.isArray(json?.elements) || json.elements.length > limit) {
+      return { ok: false, error: 'Clover returned an invalid cash event page.' };
+    }
     return { ok: true, items: json.elements };
   }
   return { ok: false, error: 'Clover refused the token while reading cash events.' };

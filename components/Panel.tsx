@@ -158,7 +158,13 @@ async function Platforms({ ctx, query }: { ctx: PageCtx; query?: Record<string, 
 
 async function CashEvents({ ctx, query }: { ctx: PageCtx; query?: Record<string, string> }) {
   const { lang, merchantId } = ctx;
-  const { from, to } = period(query, 7);
+  // Default missing filters only. Do not silently reorder or replace user input.
+  const defaults = period({ to: query?.to ?? '' }, 7);
+  const from = query?.from ?? defaults.from;
+  const to = query?.to ?? defaults.to;
+  const currency = new Intl.NumberFormat(lang === 'en' ? 'en-CA' : 'fr-CA', { style: 'currency', currency: 'CAD' });
+  // Intl accepts exact decimal strings. Dividing large integer cents by 100 can lose a cent.
+  const change = (cents: number) => currency.format((String(cents) + 'e-2') as Intl.StringNumericLiteral);
   const r = await rangeCashEvents(merchantId!, from, to, maxDays(ctx));
   const fmt = new Intl.DateTimeFormat(lang === 'en' ? 'en-CA' : 'fr-CA', {
     timeZone: appTimeZone(), dateStyle: 'short', timeStyle: 'medium',
@@ -176,9 +182,10 @@ async function CashEvents({ ctx, query }: { ctx: PageCtx; query?: Record<string,
       <Card title={pick(lang, 'Période', 'Period')} icon="calendar" sub={pick(lang, 'Jusqu’à ' + maxDays(ctx) + ' jours par rapport.', 'Up to ' + maxDays(ctx) + ' days per report.')}>
         <PeriodForm lang={lang} from={from} to={to} action="/app/cash-events" />
       </Card>
-      {!r.ok ? <Banner tone="warn">{r.error}</Banner> : (
+      {!r.ok ? <Banner tone="warn">{pick(lang, 'Journal de caisse indisponible. Vérifiez la période ou réessayez plus tard.', r.error)}</Banner> : (
         <>
           <Card title={pick(lang, 'Journal Clover des événements de caisse', 'Clover cash event log')} icon="bank" sub={from + ' → ' + to}>
+            {r.truncated && <Banner tone="warn">{pick(lang, 'Plus de 10 000 événements : réduisez la période pour afficher une liste complète.', 'More than 10,000 events: narrow the period to view a complete list.')}</Banner>}
             {r.events.length === 0 ? <Empty icon="bank">{pick(lang, 'Aucun événement de caisse sur cette période.', 'No cash events in this period.')}</Empty> : (
               <div className="table-wrap">
                 <table className="table">
@@ -194,7 +201,7 @@ async function CashEvents({ ctx, query }: { ctx: PageCtx; query?: Record<string,
                     <tr key={e.id}>
                       <td className="nowrap">{fmt.format(new Date(e.timestamp))}</td>
                       <td>{types[e.type] ? pick(lang, types[e.type][0], types[e.type][1]) : e.type}</td>
-                      <td className="right">{money(e.amountChange, lang)}</td>
+                      <td className="right">{change(e.amountChange)}</td>
                       <td>{e.employeeName ?? '—'}</td>
                       <td>{e.deviceName ?? '—'}</td>
                       <td>{e.note ?? '—'}</td>
@@ -203,7 +210,6 @@ async function CashEvents({ ctx, query }: { ctx: PageCtx; query?: Record<string,
                 </table>
               </div>
             )}
-            {r.truncated && <p className="muted small">{pick(lang, 'Plus de 10 000 événements : réduisez la période pour afficher une liste complète.', 'More than 10,000 events: narrow the period to view a complete list.')}</p>}
           </Card>
           <p className="muted small">{pick(lang, 'Lecture seule. Les variations restent séparées des ventes, des taxes et du rapprochement; aucun total comptable n’est déduit.', 'Read only. Cash changes remain separate from sales, taxes and settlement reconciliation; no accounting total is inferred.')}</p>
         </>
