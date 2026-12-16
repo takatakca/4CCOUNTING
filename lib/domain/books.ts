@@ -208,6 +208,8 @@ export function booksCsv(days: DayBook[]): string {
 }
 
 // ---- platform sales from Food Hub ----
+import { periodTotals } from './period-totals';
+
 export const PLATFORM = 'platform_orders';
 export interface PlatformOrder { orderId: string; channel: string; status: string; totalCents: number; taxCents: number; tipCents: number; placedAt: string }
 
@@ -223,10 +225,7 @@ export async function recordPlatformOrder(order: any): Promise<boolean> {
 }
 
 export async function platformTotals(mid: string, from: string, to: string): Promise<Array<{ channel: string; orders: number; totalCents: number }>> {
-  const since = new Date(localDayRange(from)[0]).toISOString();
-  const until = new Date(localDayRange(to)[1]).toISOString();
-  const list = (await getStore().list<PlatformOrder>(PLATFORM, { merchantId: mid, since, until, limit: 50_000 })).map((d) => d.data).filter((o) => o.status !== 'cancelled' && o.status !== 'failed');
-  const by = new Map<string, { channel: string; orders: number; totalCents: number }>();
-  for (const o of list) { const x = by.get(o.channel) ?? { channel: o.channel, orders: 0, totalCents: 0 }; x.orders++; x.totalCents += o.totalCents; by.set(o.channel, x); }
-  return [...by.values()].sort((a, b) => b.totalCents - a.totalCents);
+  const groups = await periodTotals(PLATFORM, mid, from, to);
+  return groups.map(({ key, count, cents }) => ({ channel: key, orders: count, totalCents: cents }))
+    .sort((a, b) => b.totalCents - a.totalCents);
 }

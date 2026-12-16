@@ -7,7 +7,7 @@
 //  Cross-check: redemptions announced by REW4RDS vs. Clover payments made with the REW4RDS tender, same period.
 import type { SuiteEvent } from '../hooks';
 import { getStore } from '../core/store';
-import { localDayRange } from '../core/time';
+import { exactInteger, periodTotals } from './period-totals';
 
 export const GIFT_MOVEMENTS = 'gift_movements';
 export type GiftKind = 'issued' | 'reloaded' | 'redeemed';
@@ -39,13 +39,13 @@ export interface GiftSummary {
 }
 
 export async function giftSummary(mid: string, from: string, to: string): Promise<GiftSummary> {
-  const since = new Date(localDayRange(from)[0]).toISOString();
-  const until = new Date(localDayRange(to)[1]).toISOString();
-  const list = (await getStore().list<GiftMovement>(GIFT_MOVEMENTS, { merchantId: mid, since, until, limit: 10_000 })).map((d) => d.data);
-  const total = (k: GiftKind) => list.filter((m) => m.kind === k).reduce((s, m) => s + m.amountCents, 0);
+  const groups = await periodTotals(GIFT_MOVEMENTS, mid, from, to);
+  const total = (k: GiftKind) => groups.find(g => g.key === k)?.cents ?? 0;
   const issuedCents = total('issued'); const reloadedCents = total('reloaded'); const redeemedCents = total('redeemed');
-  const times = list.map((m) => m.at).sort();
-  return { issuedCents, reloadedCents, redeemedCents, liabilityChangeCents: issuedCents + reloadedCents - redeemedCents, movements: list.length, first: times[0] ?? null, last: times.at(-1) ?? null };
+  const liabilityChangeCents = exactInteger(Number(BigInt(issuedCents) + BigInt(reloadedCents) - BigInt(redeemedCents)));
+  const movements = exactInteger(groups.reduce((n, g) => n + g.count, 0));
+  return { issuedCents, reloadedCents, redeemedCents, liabilityChangeCents, movements,
+    first: groups.map(g => g.first).sort()[0] ?? null, last: groups.map(g => g.last).sort().at(-1) ?? null };
 }
 
 /** Has REW4RDS ever reported a movement for this merchant? (Tells "nothing this period" from "not connected yet".) */

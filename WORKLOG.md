@@ -12,6 +12,8 @@
 - 2026-11-04 | Codex shared-kit continuation @ cloud | fix/clover-merchant-identity → review branch | source/checks done | authoritative Clover merchant-id match required before billing or credential writes; unavailable/malformed/mismatched response preserves installed records; 21 shared regressions, typecheck + 52 tests + normal production build pass; four shared path SHA256 values match all nine review sources; existing app workflow preserved | next: owner review/PR and real authorized Clover acceptance; no production deployment — signé : Codex @ Codex cloud · 2026-11-04
 # Work log
 
+- 2026-12-12 | Codex | draft/4ccounting-complete-totals-20261212 | brouillon uniquement | Corrige la troncature PostgreSQL des rapports de plateformes et cartes-cadeaux à 10 000 lignes. Test synthétique sur une journée de 25 h, deux marchands et plusieurs opérations à la même milliseconde. | Vérifier la CI du brouillon et la compatibilité avec la PR #9. Production non vérifiée (DNS NXDOMAIN).
+
 Newest first, one line per piece of work. Rule: `AGENTS.md` › Work log rule.
 Format: `YYYY-MM-DD | agent | branch → PR | status | what | next step`
 
