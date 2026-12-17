@@ -7,8 +7,13 @@ import { recordGiftEvent } from './giftcards';
 
 export const hooks: AppHooks = {
   async onSuiteEvent(e) {
-    if (e.type === 'order.created' || e.type === 'order.status_changed') await recordPlatformOrder(e.data?.order);
-    else if (e.type === 'app.event') await recordGiftEvent(e); // REW4RDS gift-card movements (Premium screen)
+    if (e.type === 'order.created' || e.type === 'order.status_changed') {
+      const order = e.data?.order;
+      if (order?.cloverMerchantId && order?.orderId && !await recordPlatformOrder(order, e)) {
+        // A missing original order can arrive later. Let the Suite retry instead of marking this delivery complete.
+        throw new Error('Incomplete platform order.');
+      }
+    } else if (e.type === 'app.event') await recordGiftEvent(e); // REW4RDS gift-card movements (Premium screen)
   },
 };
 

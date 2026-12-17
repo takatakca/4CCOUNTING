@@ -5,6 +5,7 @@
 //  4CCOUNTING keeps the movement only — kind, amount, time — never the cardholder reference (Loi 25: no personal
 //  information it does not need).
 //  Cross-check: redemptions announced by REW4RDS vs. Clover payments made with the REW4RDS tender, same period.
+import { eventTime, updateMovement } from './suite-ledger';
 import type { SuiteEvent } from '../hooks';
 import { getStore } from '../core/store';
 import { exactInteger, periodTotals } from './period-totals';
@@ -19,15 +20,20 @@ const MERCHANT = /^[A-Z0-9]{6,20}$/;
 /** A suite event from REW4RDS → one stored movement. Anything else, or malformed, is ignored (returns false). */
 export async function recordGiftEvent(e: SuiteEvent): Promise<boolean> {
   if (e?.type !== 'app.event' || e.source !== 'rew4rd') return false;
-  const kind = KINDS[String(e.data?.type ?? '')];
+  const type = e.data?.type;
+  if (typeof type !== 'string' || !Object.hasOwn(KINDS, type) ||
+      typeof e.id !== 'string' || !e.id.trim() || e.id !== e.id.trim()) return false;
+  const kind = KINDS[type];
   const d = e.data?.data;
   const mid = typeof d?.merchantId === 'string' ? d.merchantId : '';
-  const amountCents = Number(d?.amountCents);
-  if (!kind || !MERCHANT.test(mid) || !Number.isSafeInteger(amountCents) || amountCents <= 0) return false;
-  const at = Number.isNaN(Date.parse(e.createdAt)) ? new Date().toISOString() : new Date(e.createdAt).toISOString();
-  const movement: GiftMovement = { kind, amountCents, at, eventId: String(e.id) };
-  await getStore().put(GIFT_MOVEMENTS, `${mid}:${movement.eventId}`, mid, movement, at);
-  return true;
+  const raw = d?.amountCents;
+  const amountCents = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  const at = eventTime(e.createdAt);
+  if (!at || !MERCHANT.test(mid) || !Number.isSafeInteger(amountCents) || amountCents <= 0) return false;
+  return updateMovement<GiftMovement>(GIFT_MOVEMENTS, mid, e.id, previous => {
+    if (previous) return previous.kind === kind && previous.amountCents === amountCents && previous.at === at;
+    return { data: { kind, amountCents, at, eventId: e.id }, at };
+  });
 }
 
 export interface GiftSummary {
