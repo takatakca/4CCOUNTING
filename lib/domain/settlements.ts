@@ -45,8 +45,39 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 
 const cents = (v: unknown): number => (v === undefined || v === null || v === '' ? 0 : Number(v));
 
+type RefundIndex = Map<string, { paymentId: string; amount: unknown; tip: number; voided: boolean }>;
+
+/** Compare only identified refunds. Equal amounts alone cannot establish that two refunds are the same. */
+function distinctRefunds(raw: unknown, paymentId: string, seen: RefundIndex) {
+  if (!Array.isArray(raw)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
+  return raw.filter(refund => {
+    if (!refund || typeof refund !== 'object' || Array.isArray(refund) ||
+        (refund.voided != null && typeof refund.voided !== 'boolean') ||
+        (refund.id !== undefined && (typeof refund.id !== 'string' || !refund.id.trim() || refund.id !== refund.id.trim()))) {
+      throw new Error('Invalid Clover refund metadata.');
+    }
+    if (refund.payment?.id != null && refund.payment.id !== paymentId) {
+      throw new Error('Clover refund references a different payment.');
+    }
+
+    const voided = refund.voided === true;
+    if (refund.id === undefined) return !voided;
+    const tip = cents(refund.tipAmount);
+    const prior = seen.get(refund.id);
+    if (prior) {
+      if (prior.paymentId !== paymentId) throw new Error('Clover refund appears on multiple payments.');
+      if (prior.amount !== refund.amount || prior.tip !== tip || prior.voided !== voided) {
+        throw new Error('Conflicting Clover refund details.');
+      }
+      return false;
+    }
+    seen.set(refund.id, { paymentId, amount: refund.amount, tip, voided });
+    return !voided;
+  });
+}
+
 /** One Clover payment, read-only, with its refunds: the figures a settlement statement can be checked against. */
-async function verifiedPayment(merchantId: string, paymentId: string): Promise<{ sales: number; settled: number; refundSales: number; refundSettled: number }> {
+async function verifiedPayment(merchantId: string, paymentId: string, seenRefunds: RefundIndex): Promise<{ sales: number; settled: number; refundSales: number; refundSettled: number }> {
   const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
   if (!response.ok || !response.json) throw new Error(`Clover payment ${paymentId} could not be verified: ${response.error ?? 'empty response'}`);
   const payment = response.json;
@@ -55,8 +86,7 @@ async function verifiedPayment(merchantId: string, paymentId: string): Promise<{
   }
   const tip = cents(payment.tipAmount); const cashback = cents(payment.cashbackAmount);
   if (!Number.isSafeInteger(tip) || tip < 0 || !Number.isSafeInteger(cashback) || cashback < 0) throw new Error(`Clover payment ${paymentId} has an unreadable tip or cash-back amount.`);
-  const refunds = payment.refunds?.elements ?? payment.refunds ?? [];
-  if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
+  const refunds = distinctRefunds(payment.refunds?.elements ?? payment.refunds ?? [], paymentId, seenRefunds);
   let refundSales = 0; let refundSettled = 0;
   for (const refund of refunds) {
     if (refund?.voided === true) continue;
@@ -184,7 +214,8 @@ export async function importSettlements(merchantId: string, csv: string): Promis
   const sourceSha256 = sha(csv);
   const store = getStore();
   const prepared: SettlementRecord[] = [];
-
+  // Shared across newly verified payments in this file only, including concurrent batches.
+  const seenRefunds: RefundIndex = new Map();
 
   for (const row of rows) {
     const settlementKey = `${merchantId}:${row.settlementId}`;
@@ -197,7 +228,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
       continue;
     }
 
-    const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId));
+    const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId, seenRefunds));
     const total = found.reduce((t, p) => ({ sales: t.sales + p.sales, settled: t.settled + p.settled, refundSales: t.refundSales + p.refundSales, refundSettled: t.refundSettled + p.refundSettled }), { sales: 0, settled: 0, refundSales: 0, refundSettled: 0 });
     if (!Object.values(total).every(Number.isSafeInteger)) throw new Error(`Clover totals for settlement ${row.settlementId} exceed the safe integer range.`);
     const grossBasis = basisOf(row.grossCents, total.settled, total.sales);
