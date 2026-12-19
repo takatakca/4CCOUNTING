@@ -39,6 +39,11 @@ seule : sélecteur **FR/EN/ES** toujours visible (le kit n'a que FR/EN), **bulle
 **pop-up d'inscription** avec le rabais nouveau client des notes (aucun montant pour 4CCOUNTING dans les notes : ne rien
 inventer ; l'inscription se fait par le Clover App Market). La partie Loi 25 propre à l'app est faite.
 
+## PR #17 — événements de caisse Clover (2026-12-14/15)
+
+- Journal Premium `cash_events` en lecture seule intégré par la PR #17 : ID Clover string obligatoire (1–128 caractères), type non vide (≤40), plage Montréal, unicité des IDs et aucun rapport partiel en cas d'événement invalide.
+- La permission réellement accordée par marchand et la recette Clover restent à confirmer après identification de la ressource Coolify existante et rétablissement du DNS. LIVE NO-GO tant que TLS, `/api/health`, SHA servi et PostgreSQL ne sont pas vérifiés.
+
 ## Connu, non bloquant
 
 - Sur la branche de correction, le rapport utilise [les remboursements Clover](https://docs.clover.com/dev/reference/paygetrefunds-3)
