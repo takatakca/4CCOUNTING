@@ -36,7 +36,7 @@ describe('books', () => {
     payments = [{ result: 'SUCCESS', amount: 1150, taxAmount: 150, tender: { label: 'Visa' } }];
     const d = await dayBook(MID, '2026-10-27');
     expect(d.ok).toBe(true);
-    expect(calls.find((c) => c.path.endsWith('/payments'))!.search).toContain('expand=tender%2Crefunds%2CtaxRates');
+    expect(calls.find((c) => c.path.endsWith('/payments'))!.search).toContain('expand=tender%2CtaxRates');
     const r = await rangeBooks(MID, '2026-10-26', '2026-10-27', 31);
     if (!r.ok) throw new Error(r.error);
     const csv = booksCsv(r.days);

@@ -6,6 +6,9 @@ Required header:
 `settlement_id,settled_at,currency,gross_cents,fees_cents,refunds_cents,adjustments_cents,net_cents,payment_ids`
 
 Rules:
+- A quoted field starts with a double quote. Double any literal quotes inside it. Only spaces or tabs may appear between the closing quote and the delimiter or end of record.
+- Empty payment references, including a trailing semicolon, invalidate the file. Blank lines are ignored. Rows made of delimiters are rejected.
+- Validation runs on the full file before any payment lookup or settlement write. Row errors use the physical starting line, including blank lines and line breaks inside quoted fields.
 - Currency is CAD only.
 - All money fields are integer cents; `adjustments_cents` may be negative.
 - `net_cents = gross_cents - fees_cents - refunds_cents + adjustments_cents`.
