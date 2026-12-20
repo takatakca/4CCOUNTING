@@ -78,16 +78,23 @@ CREATE INDEX IF NOT EXISTS app_docs_merchant ON app_docs (collection, merchant_i
 
 function pgStore(url: string): Store {
   let pool: Pool | null = null;
-  let ready: Promise<void> | null = null;
-  async function db(): Promise<Pool> {
+  let ready: Promise<Pool> | null = null;
+  async function initialize(): Promise<Pool> {
     if (!pool) {
       const { Pool } = await import('pg');
       const ssl = /sslmode=(require|verify)/.test(url) ? { rejectUnauthorized: !/sslmode=require/.test(url) } : undefined;
       pool = new Pool({ connectionString: url, max: 5, ssl });
     }
-    if (!ready) ready = pool.query(SCHEMA).then(() => undefined);
-    await ready;
+    await pool.query(SCHEMA);
     return pool;
+  }
+  function db(): Promise<Pool> {
+    // Share even the first asynchronous import. Only a failed attempt may be retried.
+    ready ??= initialize().catch((error) => {
+      ready = null;
+      throw error;
+    });
+    return ready;
   }
   const row = <T,>(r: any): Doc<T> => ({ collection: r.collection, id: r.id, merchantId: r.merchant_id, at: new Date(r.at).toISOString(), data: r.data });
   return {
