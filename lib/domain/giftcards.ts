@@ -5,9 +5,10 @@
 //  4CCOUNTING keeps the movement only — kind, amount, time — never the cardholder reference (Loi 25: no personal
 //  information it does not need).
 //  Cross-check: redemptions announced by REW4RDS vs. Clover payments made with the REW4RDS tender, same period.
+import { eventTime, updateMovement } from './suite-ledger';
 import type { SuiteEvent } from '../hooks';
 import { getStore } from '../core/store';
-import { localDayRange } from '../core/time';
+import { exactInteger, periodTotals } from './period-totals';
 
 export const GIFT_MOVEMENTS = 'gift_movements';
 export type GiftKind = 'issued' | 'reloaded' | 'redeemed';
@@ -19,15 +20,20 @@ const MERCHANT = /^[A-Z0-9]{6,20}$/;
 /** A suite event from REW4RDS → one stored movement. Anything else, or malformed, is ignored (returns false). */
 export async function recordGiftEvent(e: SuiteEvent): Promise<boolean> {
   if (e?.type !== 'app.event' || e.source !== 'rew4rd') return false;
-  const kind = KINDS[String(e.data?.type ?? '')];
+  const type = e.data?.type;
+  if (typeof type !== 'string' || !Object.hasOwn(KINDS, type) ||
+      typeof e.id !== 'string' || !e.id.trim() || e.id !== e.id.trim()) return false;
+  const kind = KINDS[type];
   const d = e.data?.data;
   const mid = typeof d?.merchantId === 'string' ? d.merchantId : '';
-  const amountCents = Number(d?.amountCents);
-  if (!kind || !MERCHANT.test(mid) || !Number.isSafeInteger(amountCents) || amountCents <= 0) return false;
-  const at = Number.isNaN(Date.parse(e.createdAt)) ? new Date().toISOString() : new Date(e.createdAt).toISOString();
-  const movement: GiftMovement = { kind, amountCents, at, eventId: String(e.id) };
-  await getStore().put(GIFT_MOVEMENTS, `${mid}:${movement.eventId}`, mid, movement, at);
-  return true;
+  const raw = d?.amountCents;
+  const amountCents = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  const at = eventTime(e.createdAt);
+  if (!at || !MERCHANT.test(mid) || !Number.isSafeInteger(amountCents) || amountCents <= 0) return false;
+  return updateMovement<GiftMovement>(GIFT_MOVEMENTS, mid, e.id, previous => {
+    if (previous) return previous.kind === kind && previous.amountCents === amountCents && previous.at === at;
+    return { data: { kind, amountCents, at, eventId: e.id }, at };
+  });
 }
 
 export interface GiftSummary {
@@ -39,13 +45,13 @@ export interface GiftSummary {
 }
 
 export async function giftSummary(mid: string, from: string, to: string): Promise<GiftSummary> {
-  const since = new Date(localDayRange(from)[0]).toISOString();
-  const until = new Date(localDayRange(to)[1]).toISOString();
-  const list = (await getStore().list<GiftMovement>(GIFT_MOVEMENTS, { merchantId: mid, since, until, limit: 10_000 })).map((d) => d.data);
-  const total = (k: GiftKind) => list.filter((m) => m.kind === k).reduce((s, m) => s + m.amountCents, 0);
+  const groups = await periodTotals(GIFT_MOVEMENTS, mid, from, to);
+  const total = (k: GiftKind) => groups.find(g => g.key === k)?.cents ?? 0;
   const issuedCents = total('issued'); const reloadedCents = total('reloaded'); const redeemedCents = total('redeemed');
-  const times = list.map((m) => m.at).sort();
-  return { issuedCents, reloadedCents, redeemedCents, liabilityChangeCents: issuedCents + reloadedCents - redeemedCents, movements: list.length, first: times[0] ?? null, last: times.at(-1) ?? null };
+  const liabilityChangeCents = exactInteger(Number(BigInt(issuedCents) + BigInt(reloadedCents) - BigInt(redeemedCents)));
+  const movements = exactInteger(groups.reduce((n, g) => n + g.count, 0));
+  return { issuedCents, reloadedCents, redeemedCents, liabilityChangeCents, movements,
+    first: groups.map(g => g.first).sort()[0] ?? null, last: groups.map(g => g.last).sort().at(-1) ?? null };
 }
 
 /** Has REW4RDS ever reported a movement for this merchant? (Tells "nothing this period" from "not connected yet".) */

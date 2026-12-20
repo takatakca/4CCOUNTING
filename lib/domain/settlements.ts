@@ -45,8 +45,39 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 
 const cents = (v: unknown): number => (v === undefined || v === null || v === '' ? 0 : Number(v));
 
+type RefundIndex = Map<string, { paymentId: string; amount: unknown; tip: number; voided: boolean }>;
+
+/** Compare only identified refunds. Equal amounts alone cannot establish that two refunds are the same. */
+function distinctRefunds(raw: unknown, paymentId: string, seen: RefundIndex) {
+  if (!Array.isArray(raw)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
+  return raw.filter(refund => {
+    if (!refund || typeof refund !== 'object' || Array.isArray(refund) ||
+        (refund.voided != null && typeof refund.voided !== 'boolean') ||
+        (refund.id !== undefined && (typeof refund.id !== 'string' || !refund.id.trim() || refund.id !== refund.id.trim()))) {
+      throw new Error('Invalid Clover refund metadata.');
+    }
+    if (refund.payment?.id != null && refund.payment.id !== paymentId) {
+      throw new Error('Clover refund references a different payment.');
+    }
+
+    const voided = refund.voided === true;
+    if (refund.id === undefined) return !voided;
+    const tip = cents(refund.tipAmount);
+    const prior = seen.get(refund.id);
+    if (prior) {
+      if (prior.paymentId !== paymentId) throw new Error('Clover refund appears on multiple payments.');
+      if (prior.amount !== refund.amount || prior.tip !== tip || prior.voided !== voided) {
+        throw new Error('Conflicting Clover refund details.');
+      }
+      return false;
+    }
+    seen.set(refund.id, { paymentId, amount: refund.amount, tip, voided });
+    return !voided;
+  });
+}
+
 /** One Clover payment, read-only, with its refunds: the figures a settlement statement can be checked against. */
-async function verifiedPayment(merchantId: string, paymentId: string): Promise<{ sales: number; settled: number; refundSales: number; refundSettled: number }> {
+async function verifiedPayment(merchantId: string, paymentId: string, seenRefunds: RefundIndex): Promise<{ sales: number; settled: number; refundSales: number; refundSettled: number }> {
   const response = await cloverGet<any>(merchantId, mpath(merchantId, `/payments/${encodeURIComponent(paymentId)}`), { expand: 'refunds' });
   if (!response.ok || !response.json) throw new Error(`Clover payment ${paymentId} could not be verified: ${response.error ?? 'empty response'}`);
   const payment = response.json;
@@ -55,11 +86,11 @@ async function verifiedPayment(merchantId: string, paymentId: string): Promise<{
   }
   const tip = cents(payment.tipAmount); const cashback = cents(payment.cashbackAmount);
   if (!Number.isSafeInteger(tip) || tip < 0 || !Number.isSafeInteger(cashback) || cashback < 0) throw new Error(`Clover payment ${paymentId} has an unreadable tip or cash-back amount.`);
-  const refunds = payment.refunds?.elements ?? payment.refunds ?? [];
-  if (!Array.isArray(refunds)) throw new Error(`Clover refunds for payment ${paymentId} have an unexpected shape.`);
+  const refunds = distinctRefunds(payment.refunds?.elements ?? payment.refunds ?? [], paymentId, seenRefunds);
   let refundSales = 0; let refundSettled = 0;
   for (const refund of refunds) {
-    const amount = refund?.amount; const refundTip = cents(refund.tipAmount);
+    if (refund?.voided === true) continue;
+    const amount = refund?.amount; const refundTip = cents(refund?.tipAmount);
     if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(refundTip) || refundTip < 0) throw new Error(`Clover refund data for payment ${paymentId} is incomplete.`);
     refundSales += amount; refundSettled += amount + refundTip;
   }
@@ -77,25 +108,51 @@ function sha(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
+type CsvRecord = { line: number; cells: string[] };
+
+function parseCsv(text: string): CsvRecord[] {
+  const rows: CsvRecord[] = [];
+  let cells: string[] = [];
   let field = '';
-  let quoted = false;
+  let line = 1;
+  let start = line;
+  let state: 'plain' | 'quoted' | 'closed' = 'plain';
+  const finishRecord = () => {
+    // Skip blank physical lines only. A row of delimiters is a malformed record.
+    if (cells.length || field.trim() || state === 'closed') {
+      cells.push(field);
+      rows.push({ line: start, cells });
+    }
+    cells = [];
+    field = '';
+    state = 'plain';
+  };
+
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (quoted) {
+    if (c === '\n' || c === '\r') {
+      const newline = c === '\r' && text[i + 1] === '\n' ? '\r\n' : c;
+      i += newline.length - 1;
+      line++;
+      if (state === 'quoted') field += newline;
+      else { finishRecord(); start = line; }
+    } else if (state === 'quoted') {
       if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
+      else if (c === '"') state = 'closed';
       else field += c;
-    } else if (c === '"' && field.length === 0) quoted = true;
-    else if (c === ',') { row.push(field); field = ''; }
-    else if (c === '\n') { row.push(field.replace(/\r$/, '')); if (row.some((v) => v.trim())) rows.push(row); row = []; field = ''; }
-    else field += c;
+    } else if (c === ',') {
+      cells.push(field);
+      field = '';
+      state = 'plain';
+    } else if (state === 'closed') {
+      if (c !== ' ' && c !== '\t') throw new Error('CSV line ' + line + ': unexpected text after a closing quote.');
+    } else if (c === '"') {
+      if (field.length) throw new Error('CSV line ' + line + ': unexpected quote inside an unquoted field.');
+      state = 'quoted';
+    } else field += c;
   }
-  if (quoted) throw new Error('CSV contains an unterminated quoted field.');
-  row.push(field.replace(/\r$/, ''));
-  if (row.some((v) => v.trim())) rows.push(row);
+  if (state === 'quoted') throw new Error('CSV line ' + start + ': unterminated quoted field.');
+  finishRecord();
   return rows;
 }
 
@@ -113,15 +170,14 @@ export function parseSettlementCsv(input: string): SettlementInput[] {
   if (!text.trim()) throw new Error('The settlement CSV is empty.');
   const rows = parseCsv(text);
   if (rows.length < 2) throw new Error('The settlement CSV must contain a header and at least one settlement.');
-  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const headers = rows[0].cells.map((h) => h.trim().toLowerCase());
   if (new Set(headers).size !== headers.length) throw new Error('The settlement CSV contains duplicate column names.');
   const missing = REQUIRED.filter((h) => !headers.includes(h));
   if (missing.length) throw new Error(`Missing required CSV columns: ${missing.join(', ')}.`);
   const index = Object.fromEntries(REQUIRED.map((h) => [h, headers.indexOf(h)])) as Record<typeof REQUIRED[number], number>;
   const ids = new Set<string>();
   const allPayments = new Set<string>();
-  return rows.slice(1).map((cells, i) => {
-    const line = i + 2;
+  return rows.slice(1).map(({ cells, line }) => {
     if (cells.length !== headers.length) throw new Error(`CSV line ${line}: expected ${headers.length} columns, received ${cells.length}.`);
     const get = (key: typeof REQUIRED[number]) => (cells[index[key]] ?? '').trim();
     const settlementId = get('settlement_id');
@@ -138,8 +194,8 @@ export function parseSettlementCsv(input: string): SettlementInput[] {
     const adjustmentsCents = integer(get('adjustments_cents'), 'adjustments_cents', line, true);
     const netCents = integer(get('net_cents'), 'net_cents', line);
     if (grossCents - feesCents - refundsCents + adjustmentsCents !== netCents) throw new Error(`CSV line ${line}: gross - fees - refunds + adjustments must equal net.`);
-    const paymentIds = get('payment_ids').split(';').map((v) => v.trim()).filter(Boolean);
-    if (!paymentIds.length || paymentIds.some((v) => !/^[A-Za-z0-9._:-]{1,128}$/.test(v))) throw new Error(`CSV line ${line}: payment_ids must contain Clover payment IDs separated by semicolons.`);
+    const paymentIds = get('payment_ids').split(';').map((v) => v.trim());
+    if (paymentIds.some((v) => !/^[A-Za-z0-9._:-]{1,128}$/.test(v))) throw new Error(`CSV line ${line}: payment_ids must contain Clover payment IDs separated by semicolons.`);
     for (const paymentId of paymentIds) {
       if (allPayments.has(paymentId)) throw new Error(`CSV line ${line}: payment ${paymentId} appears more than once in this file.`);
       allPayments.add(paymentId);
@@ -158,7 +214,8 @@ export async function importSettlements(merchantId: string, csv: string): Promis
   const sourceSha256 = sha(csv);
   const store = getStore();
   const prepared: SettlementRecord[] = [];
-
+  // Shared across newly verified payments in this file only, including concurrent batches.
+  const seenRefunds: RefundIndex = new Map();
 
   for (const row of rows) {
     const settlementKey = `${merchantId}:${row.settlementId}`;
@@ -171,7 +228,7 @@ export async function importSettlements(merchantId: string, csv: string): Promis
       continue;
     }
 
-    const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId));
+    const found = await inBatches(row.paymentIds, LOOKUPS_AT_ONCE, (paymentId) => verifiedPayment(merchantId, paymentId, seenRefunds));
     const total = found.reduce((t, p) => ({ sales: t.sales + p.sales, settled: t.settled + p.settled, refundSales: t.refundSales + p.refundSales, refundSettled: t.refundSettled + p.refundSettled }), { sales: 0, settled: 0, refundSales: 0, refundSettled: 0 });
     if (!Object.values(total).every(Number.isSafeInteger)) throw new Error(`Clover totals for settlement ${row.settlementId} exceed the safe integer range.`);
     const grossBasis = basisOf(row.grossCents, total.settled, total.sales);
