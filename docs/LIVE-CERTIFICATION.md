@@ -13,6 +13,12 @@ Le SHA attendu doit être le SHA de main effectivement construit, confirmé dans
 
 Ce contrôle ne remplace pas la vérification DNS/TLS indépendante, la preuve du déploiement et de l'image, la restauration isolée, l'approbation Clover, les reçus de webhooks/cron/Suite et la recette comptable autorisée. Ne pas utiliser un succès HTTP comme certification complète.
 
+## Contrôle manuel GitHub Actions (2026-12-21)
+
+Dans Actions → **Live proof — current main**, exécuter sur main uniquement. Le workflow détermine automatiquement le SHA complet de main et refuse si main a changé avant ou pendant les 12 contrôles publics. Aucune valeur de SHA historique à maintenir, aucune écriture marchande, aucun secret et aucune commande. La sortie du vérificateur et les SHA avant/après sont dans les journaux du run. Un échec DNS, HTTP, santé ou identité reste un NO-GO, même si la CI applicative est verte.
+
+Ce workflow ne déploie pas et ne remplace ni le déploiement Coolify, ni les contrôles de restauration, Clover et Suite.
+
 ## Résultat de cette reprise
 
 - Main `ce8689e67e717af883539d998ef2253170d2a3a4` : CI [49016533478](https://github.com/takatakca/4CCOUNTING/actions/runs/49016533478) réussie.
