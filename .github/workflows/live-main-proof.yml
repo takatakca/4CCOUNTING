@@ -1,0 +1,38 @@
+name: Live proof — current main
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require main dispatch
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: test "$DISPATCH_REF" = refs/heads/main
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify current main with read-only public gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git rev-parse HEAD)"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
+          before="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          test "$before" = "$expected"
+          echo "Expected main SHA: $expected"
+          probe_status=0
+          node scripts/verify-live.mjs "$expected" || probe_status=$?
+          after="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          echo "Main SHA after checks: $after"
+          test "$after" = "$expected" || { echo "Main advanced during verification; rerun required"; exit 1; }
+          exit "$probe_status"
